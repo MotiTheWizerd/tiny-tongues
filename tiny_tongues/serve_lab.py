@@ -1,4 +1,4 @@
-"""Serve the read-only Tiny Tongues Lab API."""
+"""Serve the Tiny Tongues Lab API."""
 
 import argparse
 from pathlib import Path

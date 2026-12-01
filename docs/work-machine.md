@@ -83,3 +83,18 @@ cd lab
 npm ci
 npm run dev
 ```
+
+### Dataset Editor teacher connection
+
+The Dataset Editor can build prompts and import JSONL without a provider. For
+direct generation, set these environment variables for the Lab backend and
+restart it:
+
+- `TINY_TONGUES_TEACHER_URL` — the provider's full OpenAI-compatible Chat
+  Completions endpoint.
+- `TINY_TONGUES_TEACHER_MODEL` — the provider's model ID.
+- `TINY_TONGUES_TEACHER_API_KEY` — the server-side bearer credential.
+
+The editor downloads approved `user`/`assistant` pairs as JSONL. These exports
+are conversation source data. The existing Run setup still expects a prepared
+corpus with a manifest and train, validation, and test splits.

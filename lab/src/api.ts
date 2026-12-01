@@ -25,6 +25,20 @@ export function fetchDatasets(signal?: AbortSignal) {
   return getJson<{ datasets: Dataset[] }>("/api/datasets", signal);
 }
 
+export function fetchTeacher() {
+  return getJson<{ model: string | null }>("/api/teacher");
+}
+
+export async function requestTeacherBatch(prompt: string) {
+  const response = await fetch(`${API_BASE_URL}/api/teacher/generate`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ prompt }),
+  });
+  if (!response.ok) throw new Error(`Teacher request failed (${response.status}).`);
+  return (await response.json()) as { model: string; text: string };
+}
+
 export function fetchExperiment(runId: string, signal?: AbortSignal) {
   return getJson<ExperimentSnapshot>(
     `/api/experiments/${encodeURIComponent(runId)}`,

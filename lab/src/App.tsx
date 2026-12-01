@@ -12,6 +12,7 @@ import {
 
 import { fetchExperiment, fetchExperiments } from "./api";
 import RunSetup from "./RunSetup";
+import DatasetEditor from "./DatasetEditor";
 import type {
   CompletionCase,
   CompletionMetrics,
@@ -390,8 +391,9 @@ function Dashboard({ snapshot }: { snapshot: ExperimentSnapshot }) {
 }
 
 export default function App() {
-  const [setupOpen, setSetupOpen] = useState(false);
+  const [view, setView] = useState<"monitor" | "setup" | "editor">("monitor");
   const [setupVisited, setSetupVisited] = useState(false);
+  const [editorVisited, setEditorVisited] = useState(false);
   const [experiments, setExperiments] = useState<ExperimentManifest[]>([]);
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
   const [snapshot, setSnapshot] = useState<ExperimentSnapshot | null>(null);
@@ -463,15 +465,19 @@ export default function App() {
           </span>
         </a>
         <nav className="lab-nav" aria-label="Lab views">
-          <button type="button" aria-pressed={!setupOpen} onClick={() => setSetupOpen(false)}>Monitor</button>
-          <button type="button" aria-pressed={setupOpen} onClick={() => {
+          <button type="button" aria-pressed={view === "monitor"} onClick={() => setView("monitor")}>Monitor</button>
+          <button type="button" aria-pressed={view === "setup"} onClick={() => {
             setSetupVisited(true);
-            setSetupOpen(true);
+            setView("setup");
           }}>Run setup</button>
+          <button type="button" aria-pressed={view === "editor"} onClick={() => {
+            setEditorVisited(true);
+            setView("editor");
+          }}>Dataset Editor</button>
         </nav>
         <div className="connection-state">
           <span className={error ? "connection-dot error" : "connection-dot"} />
-          {error ? "API issue" : "read-only link"}
+          {error ? "API issue" : "Lab API"}
         </div>
       </header>
 
@@ -479,12 +485,13 @@ export default function App() {
         <RunPicker
           experiments={experiments}
           selectedRunId={selectedRunId}
-          onSelect={(runId) => { setSelectedRunId(runId); setSetupOpen(false); }}
+          onSelect={(runId) => { setSelectedRunId(runId); setView("monitor"); }}
         />
-        {setupVisited && <div hidden={!setupOpen}>
+        {setupVisited && <div hidden={view !== "setup"}>
           <RunSetup runIds={experiments.map((run) => run.run_id)} />
         </div>}
-        {!setupOpen && (error && !snapshot ? (
+        {editorVisited && <div hidden={view !== "editor"}><DatasetEditor /></div>}
+        {view === "monitor" && (error && !snapshot ? (
           <main className="state-page">
             <p className="eyebrow">Connection problem</p>
             <h1>The experiment shelf is unavailable.</h1>

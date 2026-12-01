@@ -2,6 +2,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
@@ -87,6 +88,24 @@ class LabApiTests(unittest.TestCase):
     def test_api_exposes_no_mutating_experiment_method(self) -> None:
         response = self.client.post("/api/experiments", json={"run_id": "bad"})
         self.assertEqual(response.status_code, 405)
+
+    def test_teacher_generation_uses_server_configuration(self) -> None:
+        settings = ("https://teacher.example/chat/completions", "teacher-model", "secret")
+        with patch("tiny_tongues.lab_api.teacher_settings", return_value=settings), patch(
+            "tiny_tongues.lab_api.generate_examples", return_value="teacher reply"
+        ) as generate:
+            blocked = self.client.post(
+                "/api/teacher/generate", json={"prompt": "Invent one pair"},
+                headers={"Origin": "https://untrusted.example"},
+            )
+            self.assertEqual(blocked.status_code, 403)
+            generate.assert_not_called()
+            response = self.client.post(
+                "/api/teacher/generate", json={"prompt": "Invent one pair"},
+                headers={"Origin": "http://127.0.0.1:5173"},
+            )
+            generate.assert_called_once_with(settings, "Invent one pair")
+        self.assertEqual(response.json(), {"model": "teacher-model", "text": "teacher reply"})
 
     def test_vite_development_origins_are_allowed_for_gets(self) -> None:
         response = self.client.options(

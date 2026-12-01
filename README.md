@@ -167,7 +167,7 @@ Run it with:
 
 ## Step 15: Tiny Tongues Lab API
 
-The Lab backend is a deliberately read-only FastAPI service. It lists experiment
+The Lab backend is a FastAPI service. It lists experiment
 manifests and serves lightweight metrics/evaluation JSON without importing a
 checkpoint into memory. Training therefore remains independent: stopping or
 restarting the dashboard cannot change a run.
@@ -192,7 +192,7 @@ npm run dev
 Vite proxies `/api` to the local FastAPI process. The first dashboard includes a
 run picker, live train/validation loss curves, token accuracy, held-out
 composition results, generated samples, and the complete reproducibility
-identity. It polls the read-only API every five seconds and remains isolated
+identity. It polls the experiment API every five seconds and remains isolated
 from the training process.
 
 ## Step 16: scalable multi-head configuration

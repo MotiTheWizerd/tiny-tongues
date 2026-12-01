@@ -76,7 +76,9 @@ describe("Tiny Tongues Lab", () => {
       "fetch",
       vi.fn(async (input: RequestInfo | URL) => {
         const url = String(input);
-        const body = url.endsWith("/api/datasets")
+        const body = url.endsWith("/api/teacher")
+          ? { model: null }
+          : url.endsWith("/api/datasets")
           ? { datasets: [{ path: "data/baseline", language: "luma-v0", counts: { train: 324, validation: 12, test: 24 }, samples: ["nari ki pa vako lo mira."] }] }
           : url.endsWith("/api/experiments")
           ? { schema_version: 1, experiments: [manifest] }
@@ -111,5 +113,23 @@ describe("Tiny Tongues Lab", () => {
     const command = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Training command" });
     expect(command.value).toContain("--corpus 'data/baseline'");
     expect(command.value).toContain("--device cuda --epochs 2");
+  });
+
+  it("reviews imported pairs and blocks exports with duplicate approved questions", async () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Dataset Editor" }));
+    expect(await screen.findByText("Teacher connection pending")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Teacher output"), { target: { value: [
+      '{"user":"What arrived?","assistant":"A bird."}',
+      '{"user":"what arrived?","assistant":"A second bird."}',
+    ].join("\n") } });
+    fireEvent.click(screen.getByRole("button", { name: "Add to review" }));
+    const download = screen.getByRole("button", { name: "Download approved JSONL" });
+    expect(download).toBeDisabled();
+    fireEvent.click(screen.getByLabelText("Approve example 1"));
+    expect(download).toBeEnabled();
+    fireEvent.click(screen.getByLabelText("Approve example 2"));
+    expect(download).toBeDisabled();
+    expect(screen.getByRole("alert")).toHaveTextContent("duplicate user questions");
   });
 });
