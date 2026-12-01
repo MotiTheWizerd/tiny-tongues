@@ -123,3 +123,15 @@ model and optimizer tensors, the complete model configuration, tokenizer
 vocabulary, seed, epoch, global step, and latest metrics. Loading reconstructs
 the model on an explicitly requested device, allowing CPU and CUDA machines to
 exchange and resume experiments safely.
+
+## Step 13: deterministic generation
+
+`greedy_generate` starts with `<bos>` plus an optional prompt, repeatedly selects
+the highest-logit next character, and stops at `<eos>` or a configured length
+limit. It temporarily switches the model to evaluation mode and restores its
+previous mode afterward. Generate from a saved checkpoint with:
+
+```bash
+.venv/bin/python -m tiny_tongues.speak \\
+  --checkpoint artifacts/runs/baseline-checkpoint/checkpoint.pt
+```
