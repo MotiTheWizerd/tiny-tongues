@@ -13,3 +13,6 @@ dependencies = [
 
 [tool.ruff]
 line-length = 88
+
+[tool.setuptools.packages.find]
+include = ["tiny_tongues", "tiny_tongues.*"]
