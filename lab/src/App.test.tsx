@@ -1,0 +1,101 @@
+import { render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import App from "./App";
+import type { ExperimentManifest, ExperimentSnapshot } from "./types";
+
+const manifest: ExperimentManifest = {
+  schema_version: 1,
+  run_id: "baseline-checkpoint",
+  name: "Luma v0 baseline",
+  status: "completed",
+  created_at: "2026-12-01T12:28:38Z",
+  updated_at: "2026-12-01T12:35:08Z",
+  completed_at: "2026-12-01T12:28:39Z",
+  code: { revision: "58d727f", dirty: false },
+  environment: { device: "cpu", pytorch: "2.15.0+cpu" },
+  dataset: { language: "luma-v0" },
+  model: { parameter_count: 8214, embedding_size: 16, number_of_blocks: 2 },
+  training: { epochs: 5, batch_size: 16, learning_rate: 0.003, seed: 7 },
+  artifacts: {
+    checkpoint: "checkpoint.pt",
+    metrics: "metrics.jsonl",
+    evaluation: "evaluation.json",
+  },
+  latest_metrics: {
+    epoch: 5,
+    step: 105,
+    train_loss: 0.3488,
+    validation_loss: 0.3451,
+    learning_rate: 0.003,
+    elapsed_seconds: 1.24,
+  },
+  failure: null,
+};
+
+const snapshot: ExperimentSnapshot = {
+  manifest,
+  metrics: [manifest.latest_metrics!],
+  evaluation: {
+    checkpoint: { epoch: 5, step: 105, seed: 7 },
+    token_metrics: {
+      train: { accuracy: 0.877, correct_tokens: 7105, total_tokens: 8100, loss: 0.3488 },
+      validation: { accuracy: 0.863, correct_tokens: 259, total_tokens: 300, loss: 0.3451 },
+      test: { accuracy: 0.863, correct_tokens: 518, total_tokens: 600, loss: 0.3558 },
+    },
+    held_out_completions: {
+      validation: {
+        total: 3,
+        grammatical: 3,
+        forced_meaning_preserved: 3,
+        ended_on_eos: 3,
+        cases: [],
+      },
+      test: {
+        total: 6,
+        grammatical: 6,
+        forced_meaning_preserved: 6,
+        ended_on_eos: 6,
+        cases: [
+          {
+            prompt: "nari ki fu tumi lo ",
+            generated_text: "nari ki fu tumi lo mira.",
+            stop_reason: "eos",
+            grammatical: true,
+            forced_meaning_preserved: true,
+          },
+        ],
+      },
+    },
+  },
+};
+
+describe("Tiny Tongues Lab", () => {
+  beforeEach(() => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        const body = url.endsWith("/api/experiments")
+          ? { schema_version: 1, experiments: [manifest] }
+          : snapshot;
+        return new Response(JSON.stringify(body), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }),
+    );
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("renders real run metrics and structured evaluation", async () => {
+    render(<App />);
+
+    expect((await screen.findAllByText("Luma v0 baseline")).length).toBeGreaterThan(0);
+    expect(await screen.findByText("0.3451")).toBeInTheDocument();
+    expect(screen.getAllByText("86.3%").length).toBeGreaterThan(0);
+    expect(screen.getByText("6/6")).toBeInTheDocument();
+    expect(screen.getByText("nari ki fu tumi lo mira.")).toBeInTheDocument();
+  });
+});

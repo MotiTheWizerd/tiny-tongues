@@ -88,18 +88,18 @@ class LabApiTests(unittest.TestCase):
         response = self.client.post("/api/experiments", json={"run_id": "bad"})
         self.assertEqual(response.status_code, 405)
 
-    def test_vite_development_origin_is_allowed_for_gets(self) -> None:
+    def test_vite_development_origins_are_allowed_for_gets(self) -> None:
         response = self.client.options(
             "/api/experiments",
             headers={
-                "Origin": "http://localhost:5173",
+                "Origin": "http://localhost:5174",
                 "Access-Control-Request-Method": "GET",
             },
         )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(
             response.headers["access-control-allow-origin"],
-            "http://localhost:5173",
+            "http://localhost:5174",
         )
 
 

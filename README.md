@@ -177,4 +177,18 @@ restarting the dashboard cannot change a run.
 The API listens on `http://127.0.0.1:8000` by default. Its primary endpoints are
 `/api/experiments`, `/api/experiments/{run_id}`, and independently pollable
 `metrics` and `evaluation` subresources. Only GET access is exposed, and the
-local Vite origins on port 5173 are allowed during dashboard development.
+local Vite origins on ports 5173–5174 are allowed during dashboard development.
+
+The React + TypeScript dashboard lives in `lab/`. In a second terminal:
+
+```bash
+cd lab
+npm install
+npm run dev
+```
+
+Vite proxies `/api` to the local FastAPI process. The first dashboard includes a
+run picker, live train/validation loss curves, token accuracy, held-out
+composition results, generated samples, and the complete reproducibility
+identity. It polls the read-only API every five seconds and remains isolated
+from the training process.
