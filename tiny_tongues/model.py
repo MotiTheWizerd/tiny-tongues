@@ -1,9 +1,19 @@
 """Neural components for Tiny Tongues, introduced one stage at a time."""
 
 import math
+from dataclasses import dataclass
 
 import torch
 from torch import nn
+
+
+@dataclass(frozen=True)
+class ModelConfig:
+    vocabulary_size: int
+    embedding_size: int
+    maximum_sequence_length: int
+    number_of_blocks: int = 1
+    expansion_factor: int = 4
 
 
 class TokenEmbedding(nn.Module):
@@ -183,6 +193,14 @@ class TinyLanguageModel(nn.Module):
         super().__init__()
         if number_of_blocks <= 0:
             raise ValueError("number of blocks must be positive")
+
+        self.config = ModelConfig(
+            vocabulary_size=vocabulary_size,
+            embedding_size=embedding_size,
+            maximum_sequence_length=maximum_sequence_length,
+            number_of_blocks=number_of_blocks,
+            expansion_factor=expansion_factor,
+        )
 
         self.embedding = InputEmbedding(
             vocabulary_size=vocabulary_size,

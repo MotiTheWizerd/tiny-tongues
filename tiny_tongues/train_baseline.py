@@ -8,6 +8,7 @@ from pathlib import Path
 import torch
 
 from tiny_tongues.data import NextTokenDataset, make_data_loader
+from tiny_tongues.checkpoint import save_checkpoint
 from tiny_tongues.model import TinyLanguageModel
 from tiny_tongues.tokenizer import CharacterTokenizer
 from tiny_tongues.training import set_random_seed, train_epochs
@@ -26,6 +27,11 @@ def main() -> None:
         type=Path,
         default=Path("artifacts/runs/baseline-smoke/metrics.jsonl"),
     )
+    parser.add_argument(
+        "--checkpoint",
+        type=Path,
+        default=Path("artifacts/runs/baseline-smoke/checkpoint.pt"),
+    )
     parser.add_argument("--epochs", type=int, default=5)
     parser.add_argument("--batch-size", type=int, default=16)
     parser.add_argument("--learning-rate", type=float, default=0.003)
@@ -36,6 +42,10 @@ def main() -> None:
     if args.metrics.exists():
         raise FileExistsError(
             f"metrics file already exists; choose a new run path: {args.metrics}"
+        )
+    if args.checkpoint.exists():
+        raise FileExistsError(
+            f"checkpoint already exists; choose a new run path: {args.checkpoint}"
         )
 
     device = (
@@ -79,6 +89,24 @@ def main() -> None:
         maximum_sequence_length=64,
         number_of_blocks=2,
     )
+
+    def save_latest_checkpoint(model, optimizer, metrics) -> None:
+        save_checkpoint(
+            args.checkpoint,
+            model=model,
+            tokenizer=tokenizer,
+            optimizer=optimizer,
+            epoch=metrics.epoch,
+            step=metrics.step,
+            seed=args.seed,
+            metrics={
+                "train_loss": metrics.train_loss,
+                "validation_loss": metrics.validation_loss,
+                "learning_rate": metrics.learning_rate,
+                "elapsed_seconds": metrics.elapsed_seconds,
+            },
+        )
+
     history = train_epochs(
         model,
         train_loader,
@@ -88,6 +116,7 @@ def main() -> None:
         learning_rate=args.learning_rate,
         device=device,
         metrics_path=args.metrics,
+        on_epoch_end=save_latest_checkpoint,
     )
     for record in history:
         print(json.dumps(asdict(record), sort_keys=True))

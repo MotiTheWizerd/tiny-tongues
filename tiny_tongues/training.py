@@ -3,7 +3,7 @@
 import random
 import json
 import time
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -148,6 +148,9 @@ def train_epochs(
     learning_rate: float,
     device: torch.device | str = "cpu",
     metrics_path: Path | None = None,
+    on_epoch_end: (
+        Callable[[nn.Module, torch.optim.Optimizer, EpochMetrics], None] | None
+    ) = None,
 ) -> list[EpochMetrics]:
     """Train over complete epochs and measure train/validation loss each time."""
     if number_of_epochs <= 0:
@@ -194,5 +197,7 @@ def train_epochs(
         history.append(metrics)
         if metrics_path is not None:
             append_metrics(metrics_path, metrics)
+        if on_epoch_end is not None:
+            on_epoch_end(model, optimizer, metrics)
 
     return history

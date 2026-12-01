@@ -115,3 +115,11 @@ Run the reproducible CPU/CUDA baseline with:
 
 The command refuses to append to an existing run path, preventing unrelated
 experiments from being mixed into one metrics stream.
+
+## Step 12: portable checkpoints
+
+Each epoch atomically replaces a latest checkpoint containing CPU copies of the
+model and optimizer tensors, the complete model configuration, tokenizer
+vocabulary, seed, epoch, global step, and latest metrics. Loading reconstructs
+the model on an explicitly requested device, allowing CPU and CUDA machines to
+exchange and resume experiments safely.
