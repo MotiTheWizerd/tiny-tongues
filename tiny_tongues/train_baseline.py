@@ -2,6 +2,8 @@
 
 import argparse
 import json
+import platform
+import subprocess
 from dataclasses import asdict
 from pathlib import Path
 
@@ -9,6 +11,7 @@ import torch
 
 from tiny_tongues.data import NextTokenDataset, make_data_loader
 from tiny_tongues.checkpoint import save_checkpoint
+from tiny_tongues.experiments import ExperimentManifest, ExperimentStore
 from tiny_tongues.model import TinyLanguageModel
 from tiny_tongues.tokenizer import CharacterTokenizer
 from tiny_tongues.training import set_random_seed, train_epochs
@@ -22,16 +25,9 @@ def main() -> None:
         type=Path,
         default=Path("artifacts/tokenizer.json"),
     )
-    parser.add_argument(
-        "--metrics",
-        type=Path,
-        default=Path("artifacts/runs/baseline-smoke/metrics.jsonl"),
-    )
-    parser.add_argument(
-        "--checkpoint",
-        type=Path,
-        default=Path("artifacts/runs/baseline-smoke/checkpoint.pt"),
-    )
+    parser.add_argument("--run-id", default="baseline-smoke")
+    parser.add_argument("--run-name", default="Luma v0 baseline")
+    parser.add_argument("--runs-root", type=Path, default=Path("artifacts/runs"))
     parser.add_argument("--epochs", type=int, default=5)
     parser.add_argument("--batch-size", type=int, default=16)
     parser.add_argument("--learning-rate", type=float, default=0.003)
@@ -39,13 +35,17 @@ def main() -> None:
     parser.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
     args = parser.parse_args()
 
-    if args.metrics.exists():
+    store = ExperimentStore(args.runs_root)
+    run_directory = store.run_directory(args.run_id)
+    metrics_path = run_directory / "metrics.jsonl"
+    checkpoint_path = run_directory / "checkpoint.pt"
+    if metrics_path.exists():
         raise FileExistsError(
-            f"metrics file already exists; choose a new run path: {args.metrics}"
+            f"metrics file already exists; choose a new run ID: {metrics_path}"
         )
-    if args.checkpoint.exists():
+    if checkpoint_path.exists():
         raise FileExistsError(
-            f"checkpoint already exists; choose a new run path: {args.checkpoint}"
+            f"checkpoint already exists; choose a new run ID: {checkpoint_path}"
         )
 
     device = (
@@ -90,9 +90,68 @@ def main() -> None:
         number_of_blocks=2,
     )
 
+    try:
+        project_root = Path(__file__).resolve().parents[1]
+        revision = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            check=True,
+            capture_output=True,
+            cwd=project_root,
+            text=True,
+        ).stdout.strip()
+        dirty = bool(
+            subprocess.run(
+                ["git", "status", "--porcelain"],
+                check=True,
+                capture_output=True,
+                cwd=project_root,
+                text=True,
+            ).stdout.strip()
+        )
+    except (FileNotFoundError, subprocess.CalledProcessError):
+        revision = None
+        dirty = None
+
+    corpus_manifest_path = args.corpus / "manifest.json"
+    corpus_manifest = json.loads(corpus_manifest_path.read_text(encoding="utf-8"))
+    manifest = ExperimentManifest.create(
+        run_id=args.run_id,
+        name=args.run_name,
+        code={"revision": revision, "dirty": dirty},
+        environment={
+            "python": platform.python_version(),
+            "pytorch": torch.__version__,
+            "platform": platform.platform(),
+            "device": str(device),
+            "cuda": torch.version.cuda,
+            "gpu": (
+                torch.cuda.get_device_name(device)
+                if device.type == "cuda"
+                else None
+            ),
+        },
+        dataset={
+            "path": args.corpus.as_posix(),
+            "tokenizer": args.tokenizer.as_posix(),
+            **corpus_manifest,
+        },
+        model={
+            **asdict(model.config),
+            "parameter_count": sum(parameter.numel() for parameter in model.parameters()),
+        },
+        training={
+            "epochs": args.epochs,
+            "batch_size": args.batch_size,
+            "learning_rate": args.learning_rate,
+            "seed": args.seed,
+        },
+    )
+    store.create(manifest)
+
     def save_latest_checkpoint(model, optimizer, metrics) -> None:
+        nonlocal manifest
         save_checkpoint(
-            args.checkpoint,
+            checkpoint_path,
             model=model,
             tokenizer=tokenizer,
             optimizer=optimizer,
@@ -106,18 +165,31 @@ def main() -> None:
                 "elapsed_seconds": metrics.elapsed_seconds,
             },
         )
+        manifest = manifest.with_progress(asdict(metrics))
+        store.save(manifest)
 
-    history = train_epochs(
-        model,
-        train_loader,
-        validation_loader,
-        training_evaluation_batches=train_evaluation_loader,
-        number_of_epochs=args.epochs,
-        learning_rate=args.learning_rate,
-        device=device,
-        metrics_path=args.metrics,
-        on_epoch_end=save_latest_checkpoint,
-    )
+    try:
+        history = train_epochs(
+            model,
+            train_loader,
+            validation_loader,
+            training_evaluation_batches=train_evaluation_loader,
+            number_of_epochs=args.epochs,
+            learning_rate=args.learning_rate,
+            device=device,
+            metrics_path=metrics_path,
+            on_epoch_end=save_latest_checkpoint,
+        )
+    except BaseException as error:
+        status = "interrupted" if isinstance(error, KeyboardInterrupt) else "failed"
+        manifest = manifest.finish(
+            status=status,
+            failure={"type": type(error).__name__, "message": str(error)},
+        )
+        store.save(manifest)
+        raise
+    manifest = manifest.finish()
+    store.save(manifest)
     for record in history:
         print(json.dumps(asdict(record), sort_keys=True))
 

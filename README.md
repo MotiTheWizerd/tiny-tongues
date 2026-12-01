@@ -116,6 +116,19 @@ Run the reproducible CPU/CUDA baseline with:
 The command refuses to append to an existing run path, preventing unrelated
 experiments from being mixed into one metrics stream.
 
+Every new run also owns an atomically updated `manifest.json`. It records the
+run identity, code revision, dataset, model shape and parameter count, training
+configuration, Python/PyTorch/device environment, lifecycle status, and latest
+epoch metrics. Together with `metrics.jsonl`, `checkpoint.pt`, and the optional
+`evaluation.json`, this run directory is the stable file contract consumed by
+Tiny Tongues Lab. Start a named run with:
+
+```bash
+.venv/bin/python -m tiny_tongues.train_baseline \
+  --run-id baseline-001 \
+  --run-name "Luma v0 baseline"
+```
+
 ## Step 12: portable checkpoints
 
 Each epoch atomically replaces a latest checkpoint containing CPU copies of the
