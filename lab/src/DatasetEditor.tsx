@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { fetchTeacher, requestTeacherBatch } from "./api";
+import { fetchTeacher, fetchTeacherModels, requestTeacherBatch } from "./api";
+import SearchableSelect, { type SelectOption } from "./SearchableSelect";
 
 type Pair = { user: string; assistant: string };
 type Row = Pair & { id: string; teacher: string; approved: boolean };
@@ -35,13 +36,33 @@ export default function DatasetEditor() {
   const [raw, setRaw] = useState("");
   const [rows, setRows] = useState<Row[]>([]);
   const [model, setModel] = useState<string | null>(null);
+  const [openRouterReady, setOpenRouterReady] = useState(false);
+  const [selectedModel, setSelectedModel] = useState("");
+  const [options, setOptions] = useState<SelectOption[]>([]);
+  const [catalogStatus, setCatalogStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
-    fetchTeacher().then(({ model }) => setModel(model)).catch(() => setModel(null));
+    fetchTeacher().then(({ model, openrouter_ready }) => {
+      setModel(model);
+      setOpenRouterReady(openrouter_ready);
+    }).catch(() => setModel(null));
+    void loadCatalog();
   }, []);
+
+  async function loadCatalog() {
+    setCatalogStatus("Loading OpenRouter models…");
+    try {
+      const { models } = await fetchTeacherModels();
+      setOptions(models.map(({ id, name }) => ({ value: id, label: name, description: id })));
+      setSelectedModel((current) => models.some(({ id }) => id === current) ? current : "");
+      setCatalogStatus(models.length ? "" : "OpenRouter returned no text models.");
+    } catch {
+      setCatalogStatus("Could not load the OpenRouter model catalog.");
+    }
+  }
 
   const prompt = `Invent ${count} distinct, single-turn conversations from scratch. Write both the user question and the assistant reply.\n\nRecipe:\n${recipe.trim()}\n\nReturn one JSON object per line with exactly two string fields, "user" and "assistant". Keep examples varied and self-contained. Return JSON Lines only, without markdown or commentary.`;
   const canGenerate = recipe.trim() && Number.isInteger(count) && count >= 1 && count <= 100;
@@ -88,7 +109,10 @@ export default function DatasetEditor() {
   return <main className="dashboard setup dataset-editor">
     <header className="run-header"><div><h1>Dataset Editor</h1><p>Tell a teacher what skill to cover. It invents the questions and answers.</p></div></header>
     <section className="panel setup-section">
-      <div className="panel-heading"><h2>Teacher recipe</h2><span className="quiet-label">{model ?? "Teacher connection pending"}</span></div>
+      <div className="panel-heading"><h2>Teacher recipe</h2><span className="quiet-label">{openRouterReady ? "OpenRouter connected" : model ?? "Teacher connection pending"}</span></div>
+      <SearchableSelect label="OpenRouter model" options={options} value={selectedModel} onChange={setSelectedModel} />
+      {catalogStatus && <p role="status">{catalogStatus} <button type="button" onClick={loadCatalog} disabled={catalogStatus.startsWith("Loading")}>Reload models</button></p>}
+      {selectedModel && !openRouterReady && <p>Set <code>OPENROUTER_API_KEY</code> on the Lab server to generate with this model.</p>}
       <label>Topic and rules<textarea rows={4} value={recipe} maxLength={10000} onChange={(event) => setRecipe(event.target.value)} placeholder="Example: Write short conversations about counting objects and what happens when one more object arrives. Use one arrival per example." /></label>
       <label className="editor-count">Examples per batch<input type="number" min={1} max={100} value={count || ""} onChange={(event) => setCount(event.target.valueAsNumber)} /></label>
       {canGenerate && <details><summary>Preview teacher prompt</summary><pre>{prompt}</pre></details>}
@@ -97,12 +121,12 @@ export default function DatasetEditor() {
           try { await navigator.clipboard.writeText(prompt); setError(""); setNotice("Teacher prompt copied."); }
           catch { setError("Open the prompt preview to copy it manually."); }
         }}>Copy teacher prompt</button>
-        <button type="button" disabled={!model || !canGenerate || busy} onClick={async () => {
+        <button type="button" disabled={!(selectedModel ? openRouterReady : model) || !canGenerate || busy} onClick={async () => {
           setBusy(true);
           setError("");
           setNotice("");
           try {
-            const result = await requestTeacherBatch(prompt);
+            const result = await requestTeacherBatch(prompt, selectedModel || undefined);
             if (!importBatch(result.text, result.model)) { setRaw(result.text); setSource(result.model); }
           } catch (issue) { setError(issue instanceof Error ? issue.message : "Teacher request failed."); }
           finally { setBusy(false); }

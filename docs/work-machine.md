@@ -86,9 +86,12 @@ npm run dev
 
 ### Dataset Editor teacher connection
 
-The Dataset Editor can build prompts and import JSONL without a provider. For
-direct generation, set these environment variables for the Lab backend and
-restart it:
+The Dataset Editor loads OpenRouter's public text model catalog. To generate
+with a selected model, set `OPENROUTER_API_KEY` in the Lab backend's environment
+and restart it. The key stays on the backend.
+
+For a fixed model on another OpenAI-compatible provider, set these backend
+environment variables and restart it:
 
 - `TINY_TONGUES_TEACHER_URL` — the provider's full OpenAI-compatible Chat
   Completions endpoint.

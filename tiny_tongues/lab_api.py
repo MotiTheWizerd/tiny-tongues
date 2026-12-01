@@ -10,7 +10,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from tiny_tongues.experiments import EXPERIMENT_SCHEMA_VERSION, ExperimentStore
-from tiny_tongues.teacher import generate_examples, teacher_settings
+from tiny_tongues.teacher import (
+    generate_examples, openrouter_models, openrouter_settings, teacher_settings,
+)
 
 
 DEFAULT_LAB_ORIGINS = (
@@ -24,6 +26,7 @@ DATASET_SPLITS = ("train", "validation", "test")
 
 class TeacherPrompt(BaseModel):
     prompt: str = Field(min_length=1, max_length=12000)
+    model: str | None = Field(default=None, max_length=180, pattern=r"^[\w.-]+/[\w.:-]+$")
 
 
 def create_app(
@@ -47,15 +50,25 @@ def create_app(
     )
 
     @app.get("/api/teacher")
-    def get_teacher() -> dict[str, str | None]:
+    def get_teacher() -> dict[str, str | bool | None]:
         settings = teacher_settings()
-        return {"model": settings[1] if settings else None}
+        return {
+            "model": settings[1] if settings else None,
+            "openrouter_ready": openrouter_settings("openrouter/auto") is not None,
+        }
+
+    @app.get("/api/teacher/models")
+    def list_teacher_models() -> dict[str, list[dict[str, str]]]:
+        try:
+            return {"models": openrouter_models()}
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            raise HTTPException(status_code=502, detail="OpenRouter catalog unavailable") from error
 
     @app.post("/api/teacher/generate")
     def generate_batch(body: TeacherPrompt, request: Request) -> dict[str, str]:
         if request.headers.get("origin") not in (None, *allowed_origins):
             raise HTTPException(status_code=403, detail="Origin is not allowed")
-        settings = teacher_settings()
+        settings = openrouter_settings(body.model) if body.model else teacher_settings()
         if settings is None:
             raise HTTPException(status_code=503, detail="Teacher is not configured")
         try:

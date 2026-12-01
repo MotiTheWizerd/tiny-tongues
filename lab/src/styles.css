@@ -182,6 +182,27 @@ a {
 .editor-row { padding-block: 10px; border-top: 1px solid var(--line); }
 .dataset-editor pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .dataset-editor [role="alert"] { color: #8c3f31; }
+.searchable-select { position: relative; max-width: 580px; }
+.searchable-select label { display: block; margin-bottom: 6px; }
+.searchable-select input { width: 100%; font: inherit; }
+.searchable-select [role="listbox"] {
+  position: absolute;
+  z-index: 2;
+  inset-inline: 0;
+  max-height: 280px;
+  overflow: auto;
+  margin: 4px 0 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px #17221d24;
+}
+.searchable-select [role="option"] { padding: 8px; cursor: pointer; border-radius: 4px; }
+.searchable-select [role="option"]:hover,
+.searchable-select [data-active="true"] { background: var(--green-soft); }
+.searchable-select small { display: block; color: var(--muted); }
 .setup li { margin-block: 4px; overflow-wrap: anywhere; }
 .run-progress { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
 .run-progress progress { flex: 1; min-width: 0; accent-color: var(--green); }

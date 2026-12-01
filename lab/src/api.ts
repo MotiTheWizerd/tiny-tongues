@@ -26,14 +26,18 @@ export function fetchDatasets(signal?: AbortSignal) {
 }
 
 export function fetchTeacher() {
-  return getJson<{ model: string | null }>("/api/teacher");
+  return getJson<{ model: string | null; openrouter_ready: boolean }>("/api/teacher");
 }
 
-export async function requestTeacherBatch(prompt: string) {
+export function fetchTeacherModels() {
+  return getJson<{ models: { id: string; name: string }[] }>("/api/teacher/models");
+}
+
+export async function requestTeacherBatch(prompt: string, model?: string) {
   const response = await fetch(`${API_BASE_URL}/api/teacher/generate`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ prompt }),
+    body: JSON.stringify({ prompt, model }),
   });
   if (!response.ok) throw new Error(`Teacher request failed (${response.status}).`);
   return (await response.json()) as { model: string; text: string };

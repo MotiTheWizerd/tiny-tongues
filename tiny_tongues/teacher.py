@@ -5,6 +5,21 @@ import os
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
+OPENROUTER_API = "https://openrouter.ai/api/v1"
+
+
+def openrouter_models() -> list[dict[str, str]]:
+    url = f"{OPENROUTER_API}/models?input_modalities=text&output_modalities=text"
+    with build_opener(NoRedirects()).open(url, timeout=15) as response:
+        catalog = json.loads(response.read(8_000_000))["data"]
+    return [{"id": model["id"], "name": model["name"]} for model in catalog]
+
+
+def openrouter_settings(model: str) -> tuple[str, str, str] | None:
+    key = os.environ.get("OPENROUTER_API_KEY")
+    return (f"{OPENROUTER_API}/chat/completions", model, key) if key else None
+
+
 class NoRedirects(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None

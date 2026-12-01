@@ -107,6 +107,18 @@ class LabApiTests(unittest.TestCase):
             generate.assert_called_once_with(settings, "Invent one pair")
         self.assertEqual(response.json(), {"model": "teacher-model", "text": "teacher reply"})
 
+    def test_selected_openrouter_model_is_used_for_generation(self) -> None:
+        settings = ("https://openrouter.ai/api/v1/chat/completions", "vendor/model:free", "secret")
+        with patch("tiny_tongues.lab_api.openrouter_settings", return_value=settings) as configure, patch(
+            "tiny_tongues.lab_api.generate_examples", return_value="teacher reply"
+        ) as generate:
+            response = self.client.post("/api/teacher/generate", json={
+                "prompt": "Invent one pair", "model": "vendor/model:free",
+            })
+        configure.assert_called_once_with("vendor/model:free")
+        generate.assert_called_once_with(settings, "Invent one pair")
+        self.assertEqual(response.json()["model"], "vendor/model:free")
+
     def test_vite_development_origins_are_allowed_for_gets(self) -> None:
         response = self.client.options(
             "/api/experiments",

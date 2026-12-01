@@ -76,8 +76,10 @@ describe("Tiny Tongues Lab", () => {
       "fetch",
       vi.fn(async (input: RequestInfo | URL) => {
         const url = String(input);
-        const body = url.endsWith("/api/teacher")
-          ? { model: null }
+        const body = url.endsWith("/api/teacher/models")
+          ? { models: [{ id: "qwen/qwen-test", name: "Qwen Test" }, { id: "deepseek/deepseek-test", name: "DeepSeek Test" }] }
+          : url.endsWith("/api/teacher")
+          ? { model: null, openrouter_ready: false }
           : url.endsWith("/api/datasets")
           ? { datasets: [{ path: "data/baseline", language: "luma-v0", counts: { train: 324, validation: 12, test: 24 }, samples: ["nari ki pa vako lo mira."] }] }
           : url.endsWith("/api/experiments")
@@ -131,5 +133,18 @@ describe("Tiny Tongues Lab", () => {
     fireEvent.click(screen.getByLabelText("Approve example 2"));
     expect(download).toBeDisabled();
     expect(screen.getByRole("alert")).toHaveTextContent("duplicate user questions");
+  });
+
+  it("searches the OpenRouter catalog by model ID and selects with the keyboard", async () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Dataset Editor" }));
+    const picker = screen.getByRole("combobox", { name: "OpenRouter model" });
+    fireEvent.focus(picker);
+    await screen.findByRole("option", { name: /Qwen Test/i });
+    fireEvent.change(picker, { target: { value: "DEEPSEEK/ TEST" } });
+    expect(screen.getAllByRole("option")).toHaveLength(1);
+    fireEvent.keyDown(picker, { key: "Enter" });
+    expect(picker).toHaveValue("DeepSeek Test");
+    expect(picker).toHaveAttribute("aria-expanded", "false");
   });
 });
