@@ -104,8 +104,10 @@ before generalization or large-scale training is introduced.
 `train_epochs` trains over every batch, then measures token-weighted training and
 validation loss without gradients. Seeded data loaders make shuffle order
 reproducible. Each epoch can be appended to a JSONL metrics file containing the
-epoch, global step, losses, learning rate, and elapsed time; this append-only
-record is also the first stable input contract for the future dashboard.
+epoch, global step, losses, learning rate, elapsed time, cumulative target-token
+count, training throughput, and peak CUDA memory; this append-only record is the
+live dashboard input. GPU timing synchronizes at epoch boundaries so reported
+tokens/second measures completed accelerator work rather than queued kernels.
 
 Run the reproducible CPU/CUDA baseline with:
 

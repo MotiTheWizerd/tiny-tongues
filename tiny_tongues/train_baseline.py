@@ -170,6 +170,9 @@ def main() -> None:
                 "validation_loss": metrics.validation_loss,
                 "learning_rate": metrics.learning_rate,
                 "elapsed_seconds": metrics.elapsed_seconds,
+                "tokens_processed": metrics.tokens_processed,
+                "tokens_per_second": metrics.tokens_per_second,
+                "peak_memory_bytes": metrics.peak_memory_bytes,
             },
         )
         manifest = manifest.with_progress(asdict(metrics))

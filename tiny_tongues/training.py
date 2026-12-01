@@ -129,6 +129,9 @@ class EpochMetrics:
     validation_loss: float
     learning_rate: float
     elapsed_seconds: float
+    tokens_processed: int = 0
+    tokens_per_second: float = 0.0
+    peak_memory_bytes: int | None = None
 
 
 def append_metrics(path: Path, metrics: EpochMetrics) -> None:
@@ -163,6 +166,7 @@ def train_epochs(
     optimizer = torch.optim.AdamW(model.parameters(), lr=learning_rate)
     history: list[EpochMetrics] = []
     step = 0
+    tokens_processed = 0
     started_at = time.perf_counter()
     if training_evaluation_batches is None:
         training_evaluation_batches = train_batches
@@ -170,10 +174,16 @@ def train_epochs(
     for epoch in range(1, number_of_epochs + 1):
         model.train()
         made_progress = False
+        epoch_tokens = 0
+        if device.type == "cuda":
+            torch.cuda.reset_peak_memory_stats(device)
+            torch.cuda.synchronize(device)
+        epoch_started_at = time.perf_counter()
         for batch in train_batches:
             made_progress = True
             input_ids = batch.input_ids.to(device)
             target_ids = batch.target_ids.to(device)
+            epoch_tokens += int((target_ids != TARGET_IGNORE_ID).sum().item())
             optimizer.zero_grad(set_to_none=True)
             loss = next_token_loss(model(input_ids), target_ids)
             loss.backward()
@@ -181,6 +191,10 @@ def train_epochs(
             step += 1
         if not made_progress:
             raise ValueError("training batches must not be empty")
+        if device.type == "cuda":
+            torch.cuda.synchronize(device)
+        epoch_training_seconds = time.perf_counter() - epoch_started_at
+        tokens_processed += epoch_tokens
 
         metrics = EpochMetrics(
             epoch=epoch,
@@ -193,6 +207,13 @@ def train_epochs(
             validation_loss=evaluate_loss(model, validation_batches, device=device),
             learning_rate=optimizer.param_groups[0]["lr"],
             elapsed_seconds=time.perf_counter() - started_at,
+            tokens_processed=tokens_processed,
+            tokens_per_second=epoch_tokens / max(epoch_training_seconds, 1e-12),
+            peak_memory_bytes=(
+                torch.cuda.max_memory_allocated(device)
+                if device.type == "cuda"
+                else None
+            ),
         )
         history.append(metrics)
         if metrics_path is not None:

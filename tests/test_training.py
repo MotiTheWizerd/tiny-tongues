@@ -130,6 +130,9 @@ class EpochTrainingTests(unittest.TestCase):
         self.assertEqual([record.step for record in history], [1, 2])
         self.assertLess(history[-1].train_loss, history[0].train_loss)
         self.assertLess(history[-1].validation_loss, history[0].validation_loss)
+        self.assertEqual([record.tokens_processed for record in history], [8, 16])
+        self.assertTrue(all(record.tokens_per_second > 0 for record in history))
+        self.assertTrue(all(record.peak_memory_bytes is None for record in history))
 
     def test_metrics_are_appended_as_json_lines(self) -> None:
         record = EpochMetrics(1, 3, 2.5, 2.7, 0.001, 1.25)

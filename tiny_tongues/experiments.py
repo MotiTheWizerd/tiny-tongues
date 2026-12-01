@@ -55,7 +55,7 @@ class ExperimentManifest:
     model: dict[str, Any]
     training: dict[str, Any]
     artifacts: dict[str, str]
-    latest_metrics: dict[str, int | float] | None = None
+    latest_metrics: dict[str, int | float | None] | None = None
     failure: dict[str, str] | None = None
 
     def __post_init__(self) -> None:
@@ -114,7 +114,7 @@ class ExperimentManifest:
 
     def with_progress(
         self,
-        metrics: dict[str, int | float],
+        metrics: dict[str, int | float | None],
         *,
         updated_at: str | None = None,
     ) -> ExperimentManifest:

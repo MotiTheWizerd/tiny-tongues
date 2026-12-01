@@ -7,6 +7,9 @@ export interface EpochMetrics {
   validation_loss: number;
   learning_rate: number;
   elapsed_seconds: number;
+  tokens_processed?: number;
+  tokens_per_second?: number;
+  peak_memory_bytes?: number | null;
 }
 
 export interface ExperimentManifest {

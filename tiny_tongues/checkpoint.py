@@ -33,7 +33,7 @@ class LoadedCheckpoint:
     epoch: int
     step: int
     seed: int
-    metrics: dict[str, float]
+    metrics: dict[str, float | int | None]
 
 
 def save_checkpoint(
@@ -45,7 +45,7 @@ def save_checkpoint(
     epoch: int,
     step: int,
     seed: int,
-    metrics: dict[str, float],
+    metrics: dict[str, float | int | None],
 ) -> None:
     """Atomically save model and experiment state using CPU tensors."""
     payload = {

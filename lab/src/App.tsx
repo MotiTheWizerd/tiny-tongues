@@ -355,7 +355,11 @@ function Dashboard({ snapshot }: { snapshot: ExperimentSnapshot }) {
         <MetricCard
           label="Elapsed"
           value={formatDuration(latest?.elapsed_seconds)}
-          note={String(manifest.environment.device ?? "unknown device")}
+          note={
+            latest?.tokens_per_second
+              ? `${formatInteger(Math.round(latest.tokens_per_second))} tokens/s`
+              : String(manifest.environment.device ?? "unknown device")
+          }
         />
       </section>
 
