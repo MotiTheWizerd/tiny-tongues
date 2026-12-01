@@ -2,6 +2,13 @@ import type { ExperimentListResponse, ExperimentSnapshot } from "./types";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "";
 
+export interface Dataset {
+  path: string;
+  language: string;
+  counts: Record<"train" | "validation" | "test", number>;
+  samples: string[];
+}
+
 async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch(`${API_BASE_URL}${path}`, { signal });
   if (!response.ok) {
@@ -12,6 +19,10 @@ async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
 
 export function fetchExperiments(signal?: AbortSignal) {
   return getJson<ExperimentListResponse>("/api/experiments", signal);
+}
+
+export function fetchDatasets(signal?: AbortSignal) {
+  return getJson<{ datasets: Dataset[] }>("/api/datasets", signal);
 }
 
 export function fetchExperiment(runId: string, signal?: AbortSignal) {

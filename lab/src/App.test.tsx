@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "./App";
@@ -76,7 +76,9 @@ describe("Tiny Tongues Lab", () => {
       "fetch",
       vi.fn(async (input: RequestInfo | URL) => {
         const url = String(input);
-        const body = url.endsWith("/api/experiments")
+        const body = url.endsWith("/api/datasets")
+          ? { datasets: [{ path: "data/baseline", language: "luma-v0", counts: { train: 324, validation: 12, test: 24 }, samples: ["nari ki pa vako lo mira."] }] }
+          : url.endsWith("/api/experiments")
           ? { schema_version: 1, experiments: [manifest] }
           : snapshot;
         return new Response(JSON.stringify(body), {
@@ -97,5 +99,17 @@ describe("Tiny Tongues Lab", () => {
     expect(screen.getAllByText("86.3%").length).toBeGreaterThan(0);
     expect(screen.getByText("6/6")).toBeInTheDocument();
     expect(screen.getByText("nari ki fu tumi lo mira.")).toBeInTheDocument();
+  });
+
+  it("previews a corpus and generates a command with the edited parameters", async () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Run setup" }));
+    expect(await screen.findByText("nari ki pa vako lo mira.")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Epochs"), { target: { value: "2" } });
+    fireEvent.change(screen.getByLabelText("Device"), { target: { value: "cuda" } });
+    fireEvent.click(screen.getByRole("button", { name: "Generate training command" }));
+    const command = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Training command" });
+    expect(command.value).toContain("--corpus 'data/baseline'");
+    expect(command.value).toContain("--device cuda --epochs 2");
   });
 });

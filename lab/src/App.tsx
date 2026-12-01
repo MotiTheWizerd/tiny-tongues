@@ -11,6 +11,7 @@ import {
 } from "recharts";
 
 import { fetchExperiment, fetchExperiments } from "./api";
+import RunSetup from "./RunSetup";
 import type {
   CompletionCase,
   CompletionMetrics,
@@ -271,6 +272,9 @@ function SamplesPanel({ cases }: { cases: CompletionCase[] }) {
 
 function IdentityPanel({ manifest }: { manifest: ExperimentManifest }) {
   const rows = [
+    ["Corpus", String(manifest.dataset.path ?? "—")],
+    ["Attention heads", String(manifest.model.number_of_heads ?? "—")],
+    ["Context length", String(manifest.model.maximum_sequence_length ?? "—")],
     ["Language", String(manifest.dataset.language ?? "—")],
     ["Blocks", String(manifest.model.number_of_blocks ?? "—")],
     ["Embedding", String(manifest.model.embedding_size ?? "—")],
@@ -331,7 +335,14 @@ function Dashboard({ snapshot }: { snapshot: ExperimentSnapshot }) {
         </div>
       </header>
 
-      <section className="metric-grid" aria-label="Run summary">
+      {manifest.failure && <p className="panel run-notice" role="alert">{manifest.failure.message}</p>}
+      {manifest.status === "running" && manifest.training.epochs && (
+        <label className="run-progress">Training progress
+          <progress value={latest?.epoch ?? 0} max={manifest.training.epochs} />
+          <span>{latest?.epoch ?? 0} of {manifest.training.epochs} epochs</span>
+        </label>
+      )}
+      <section className={latest?.peak_memory_bytes != null ? "metric-grid with-memory" : "metric-grid"} aria-label="Run summary">
         <MetricCard
           label="Epoch"
           value={latest ? `${latest.epoch}/${manifest.training.epochs ?? latest.epoch}` : "0"}
@@ -361,6 +372,11 @@ function Dashboard({ snapshot }: { snapshot: ExperimentSnapshot }) {
               : String(manifest.environment.device ?? "unknown device")
           }
         />
+        {latest?.peak_memory_bytes != null && <MetricCard
+          label="Peak GPU memory"
+          value={`${formatInteger(Math.round(latest.peak_memory_bytes / 1048576))} MiB`}
+          note={String(manifest.environment.gpu ?? manifest.environment.device ?? "CUDA")}
+        />}
       </section>
 
       <div className="dashboard-grid">
@@ -374,6 +390,8 @@ function Dashboard({ snapshot }: { snapshot: ExperimentSnapshot }) {
 }
 
 export default function App() {
+  const [setupOpen, setSetupOpen] = useState(false);
+  const [setupVisited, setSetupVisited] = useState(false);
   const [experiments, setExperiments] = useState<ExperimentManifest[]>([]);
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
   const [snapshot, setSnapshot] = useState<ExperimentSnapshot | null>(null);
@@ -444,6 +462,13 @@ export default function App() {
             <small>research lab</small>
           </span>
         </a>
+        <nav className="lab-nav" aria-label="Lab views">
+          <button type="button" aria-pressed={!setupOpen} onClick={() => setSetupOpen(false)}>Monitor</button>
+          <button type="button" aria-pressed={setupOpen} onClick={() => {
+            setSetupVisited(true);
+            setSetupOpen(true);
+          }}>Run setup</button>
+        </nav>
         <div className="connection-state">
           <span className={error ? "connection-dot error" : "connection-dot"} />
           {error ? "API issue" : "read-only link"}
@@ -454,9 +479,12 @@ export default function App() {
         <RunPicker
           experiments={experiments}
           selectedRunId={selectedRunId}
-          onSelect={setSelectedRunId}
+          onSelect={(runId) => { setSelectedRunId(runId); setSetupOpen(false); }}
         />
-        {error && !snapshot ? (
+        {setupVisited && <div hidden={!setupOpen}>
+          <RunSetup runIds={experiments.map((run) => run.run_id)} />
+        </div>}
+        {!setupOpen && (error && !snapshot ? (
           <main className="state-page">
             <p className="eyebrow">Connection problem</p>
             <h1>The experiment shelf is unavailable.</h1>
@@ -476,7 +504,7 @@ export default function App() {
             <h1>Train the first recorded experiment.</h1>
             <code>.venv/bin/python -m tiny_tongues.train_baseline --run-id baseline-001</code>
           </main>
-        )}
+        ))}
       </div>
     </div>
   );

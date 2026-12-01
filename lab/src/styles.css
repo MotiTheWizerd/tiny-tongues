@@ -125,6 +125,69 @@ a {
   min-height: calc(100vh - 72px);
 }
 
+.lab-nav {
+  display: flex;
+  gap: 4px;
+}
+
+.lab-nav button,
+.setup button {
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.lab-nav button {
+  border-color: transparent;
+  background: transparent;
+  color: inherit;
+}
+
+.lab-nav button[aria-pressed="true"],
+.setup button[type="submit"] {
+  background: var(--green);
+  color: white;
+}
+
+.setup button:disabled { opacity: .55; cursor: default; }
+.setup-section { margin-bottom: 18px; }
+.setup-section p { color: var(--muted); }
+.setup-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.setup label { display: grid; gap: 6px; font-weight: 600; }
+.setup input, .setup select, .setup textarea {
+  width: 100%;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: white;
+  color: var(--ink);
+  font-size: .95rem;
+}
+
+.setup textarea { display: block; margin: 8px 0; resize: vertical; }
+.setup li { margin-block: 4px; overflow-wrap: anywhere; }
+.run-progress { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.run-progress progress { flex: 1; min-width: 0; accent-color: var(--green); }
+.run-notice { color: #8c3f31; }
+
+@media (min-width: 1180px) {
+  .metric-grid.with-memory { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
+
+@media (max-width: 540px) {
+  .app-header .connection-state { display: none; }
+  .lab-nav button { padding-inline: 7px; }
+}
+
 .run-picker {
   padding: 22px 16px;
   background: #e5e9e3;
