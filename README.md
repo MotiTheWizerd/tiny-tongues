@@ -135,3 +135,17 @@ previous mode afterward. Generate from a saved checkpoint with:
 .venv/bin/python -m tiny_tongues.speak \\
   --checkpoint artifacts/runs/baseline-checkpoint/checkpoint.pt
 ```
+
+## Step 14: structured evaluation
+
+The evaluator measures token-weighted loss and exact next-character accuracy on
+train, validation, and test. It also forces each held-out subject/object/tense
+prefix through greedy generation, strictly parses the completion, and records
+grammar validity, preservation of the forced meaning, and clean EOS stopping.
+Run it with:
+
+```bash
+.venv/bin/python -m tiny_tongues.evaluate_checkpoint \\
+  --checkpoint artifacts/runs/baseline-checkpoint/checkpoint.pt \\
+  --output artifacts/runs/baseline-checkpoint/evaluation.json
+```
