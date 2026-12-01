@@ -1,0 +1,9 @@
+[project]
+name = "tiny-tongues"
+version = "0.1.0"
+description = "Controlled experiments in tiny language-model learning"
+requires-python = ">=3.11"
+dependencies = ["numpy>=2.0", "torch>=2.15"]
+
+[tool.ruff]
+line-length = 88

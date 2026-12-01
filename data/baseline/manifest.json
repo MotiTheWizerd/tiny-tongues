@@ -1,0 +1,8 @@
+{
+  "language": "luma-v0",
+  "counts": {
+    "train": 324,
+    "validation": 12,
+    "test": 24
+  }
+}

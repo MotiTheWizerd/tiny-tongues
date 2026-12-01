@@ -1,0 +1,117 @@
+# Tiny Tongues
+
+Tiny Tongues is a controlled experiment in how small language models learn from
+different teachers and dataset mixtures.
+
+The first milestone deliberately contains no neural network. It defines a tiny,
+synthetic language and creates deterministic dataset splits. This gives every
+later model exactly the same learning problem.
+
+## Step 1: generate the baseline corpus
+
+```bash
+python3 -m tiny_tongues.generate --output data/baseline
+python3 -m tiny_tongues.build_tokenizer \
+  --corpus data/baseline \
+  --output artifacts/tokenizer.json
+python3 -m unittest discover -s tests
+```
+
+Each JSONL row contains the rendered sentence plus its underlying meaning. The
+test split holds out subject/object combinations that do not occur in training,
+so later evaluation can distinguish memorization from composition.
+
+The baseline tokenizer operates on characters. That prevents each invented word
+from becoming a single opaque ID and keeps tokenization identical across all
+future teacher-dataset experiments.
+
+## Step 2: inspect token embeddings
+
+Create a CPU environment and inspect the first neural component:
+
+```bash
+uv venv --python 3.12
+uv pip install --python .venv/bin/python torch \
+  --index-url https://download.pytorch.org/whl/cpu
+.venv/bin/python -m tiny_tongues.inspect_embeddings
+```
+
+Token vectors are combined with learned absolute position vectors. Luma v0 uses
+a maximum sequence length of 64, leaving room above its current 26-token rows.
+
+## Step 3: causal self-attention
+
+`CausalSelfAttentionHead` projects each input into query, key, and value vectors.
+A lower-triangular mask prevents every position from reading future characters,
+which preserves the next-character prediction task. Its output has the same
+width as its input, ready for later residual connections.
+
+## Step 4: normalized residual attention block
+
+`AttentionBlock` uses the pre-normalization form
+`x + attention(layer_norm(x))`. Layer normalization stabilizes the values seen
+by attention, while the residual path preserves the original representation and
+gives gradients a short route through a future stack of blocks.
+
+## Step 5: position-wise feed-forward network
+
+`FeedForward` expands every token vector from width 16 to 64, applies GELU, and
+projects it back to width 16. Unlike attention, it never mixes sequence
+positions: it processes each position independently with the same learned
+function.
+
+## Step 6: complete transformer block
+
+`TransformerBlock` combines the two operations as
+`x + attention(layer_norm(x))`, followed by
+`x + feed_forward(layer_norm(x))`. Each sublayer has its own normalization and
+residual path. This complete block is the unit that can be stacked to make a
+deeper language model.
+
+## Step 7: language-model assembly
+
+`TinyLanguageModel` sends token IDs through token and position embeddings, one
+or more transformer blocks, a final layer normalization, and a linear language
+head. For every input position the head emits one raw score (logit) per
+vocabulary token. Those logits are what the training objective will compare to
+the actual next character.
+
+## Step 8: next-token examples and padded batches
+
+`NextTokenDataset` shifts each boundary-marked sentence by one position: inputs
+omit the final token and targets omit the first. `NextTokenCollator` pads input
+rows with `<pad>` and target rows with `-100`, PyTorch's default ignored target,
+so padding never contributes to cross-entropy loss. The collator is a top-level
+class so it remains compatible with multiprocessing on Windows.
+
+## Step 9: next-token cross-entropy
+
+`next_token_loss` compares every vocabulary-logit vector with the actual next
+token and averages cross-entropy over valid positions. Targets equal to `-100`
+are excluded completely. With a 22-token vocabulary, uniform random predictions
+produce a reference loss of `ln(22)`, approximately 3.09.
+
+## Step 10: deterministic optimization loop
+
+`train_steps` performs a fixed number of AdamW updates on any iterable of
+`NextTokenBatch` objects and returns every observed loss. It moves both model and
+batches to an explicit device and supports seeded, reproducible smoke tests. A
+one-batch overfitting check establishes that the complete learning path works
+before generalization or large-scale training is introduced.
+
+## Step 11: full epochs and experiment metrics
+
+`train_epochs` trains over every batch, then measures token-weighted training and
+validation loss without gradients. Seeded data loaders make shuffle order
+reproducible. Each epoch can be appended to a JSONL metrics file containing the
+epoch, global step, losses, learning rate, and elapsed time; this append-only
+record is also the first stable input contract for the future dashboard.
+
+Run the reproducible CPU/CUDA baseline with:
+
+```bash
+.venv/bin/python -m tiny_tongues.train_baseline
+```
+
+The command refuses to append to an existing run path, preventing unrelated
+experiments from being mixed into one metrics stream.
