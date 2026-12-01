@@ -32,6 +32,11 @@ def main() -> None:
     parser.add_argument("--batch-size", type=int, default=16)
     parser.add_argument("--learning-rate", type=float, default=0.003)
     parser.add_argument("--seed", type=int, default=7)
+    parser.add_argument("--embedding-size", type=int, default=16)
+    parser.add_argument("--number-of-blocks", type=int, default=2)
+    parser.add_argument("--number-of-heads", type=int, default=1)
+    parser.add_argument("--expansion-factor", type=int, default=4)
+    parser.add_argument("--maximum-sequence-length", type=int, default=64)
     parser.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
     args = parser.parse_args()
 
@@ -85,9 +90,11 @@ def main() -> None:
     )
     model = TinyLanguageModel(
         vocabulary_size=len(tokenizer.tokens),
-        embedding_size=16,
-        maximum_sequence_length=64,
-        number_of_blocks=2,
+        embedding_size=args.embedding_size,
+        maximum_sequence_length=args.maximum_sequence_length,
+        number_of_blocks=args.number_of_blocks,
+        number_of_heads=args.number_of_heads,
+        expansion_factor=args.expansion_factor,
     )
 
     try:

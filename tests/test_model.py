@@ -87,6 +87,29 @@ class CausalSelfAttentionHeadTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "exceeds maximum"):
             layer(torch.randn(1, 3, 16))
 
+    def test_multiple_heads_preserve_width_causality_and_parameter_count(self) -> None:
+        torch.manual_seed(7)
+        single_head = CausalSelfAttentionHead(16, 8, number_of_heads=1)
+        multi_head = CausalSelfAttentionHead(16, 8, number_of_heads=4)
+        multi_head.load_state_dict(single_head.state_dict())
+        vectors = torch.randn(2, 6, 16)
+        changed_future = vectors.clone()
+        changed_future[:, 4:] = torch.randn_like(changed_future[:, 4:])
+
+        output = multi_head(vectors)
+        changed_output = multi_head(changed_future)
+
+        self.assertEqual(output.shape, vectors.shape)
+        self.assertEqual(
+            sum(parameter.numel() for parameter in single_head.parameters()),
+            sum(parameter.numel() for parameter in multi_head.parameters()),
+        )
+        self.assertTrue(torch.equal(output[:, :4], changed_output[:, :4]))
+
+    def test_embedding_width_must_split_evenly_across_heads(self) -> None:
+        with self.assertRaisesRegex(ValueError, "divisible"):
+            CausalSelfAttentionHead(16, 8, number_of_heads=3)
+
 
 class AttentionBlockTests(unittest.TestCase):
     def test_output_shape_matches_input_shape(self) -> None:
@@ -193,6 +216,13 @@ class TinyLanguageModelTests(unittest.TestCase):
     def test_configured_number_of_blocks_is_created(self) -> None:
         model = TinyLanguageModel(22, 16, 64, number_of_blocks=3)
         self.assertEqual(len(model.blocks), 3)
+
+    def test_configured_number_of_heads_reaches_every_block(self) -> None:
+        model = TinyLanguageModel(22, 16, 64, number_of_blocks=3, number_of_heads=4)
+        self.assertEqual(model.config.number_of_heads, 4)
+        self.assertTrue(
+            all(block.attention.number_of_heads == 4 for block in model.blocks)
+        )
 
     def test_future_tokens_cannot_affect_earlier_logits(self) -> None:
         torch.manual_seed(7)

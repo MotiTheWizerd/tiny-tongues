@@ -74,6 +74,28 @@ class CheckpointTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "unsupported checkpoint"):
                 load_checkpoint(path)
 
+    def test_checkpoint_without_head_count_loads_as_the_original_single_head(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "checkpoint.pt"
+            save_checkpoint(
+                path,
+                model=self.model,
+                tokenizer=self.tokenizer,
+                optimizer=self.optimizer,
+                epoch=5,
+                step=105,
+                seed=7,
+                metrics={},
+            )
+            payload = torch.load(path, weights_only=True)
+            del payload["model_config"]["number_of_heads"]
+            torch.save(payload, path)
+
+            loaded = load_checkpoint(path)
+
+        self.assertEqual(loaded.model.config.number_of_heads, 1)
+        self.assertTrue(torch.equal(self.model(self.inputs), loaded.model(self.inputs)))
+
 
 if __name__ == "__main__":
     unittest.main()

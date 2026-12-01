@@ -14,6 +14,7 @@ class ModelConfig:
     maximum_sequence_length: int
     number_of_blocks: int = 1
     expansion_factor: int = 4
+    number_of_heads: int = 1
 
 
 class TokenEmbedding(nn.Module):
@@ -60,20 +61,31 @@ class InputEmbedding(nn.Module):
 
 
 class CausalSelfAttentionHead(nn.Module):
-    """Let each position gather information from itself and earlier positions."""
+    """Let one or more heads gather from the current and earlier positions."""
 
-    def __init__(self, embedding_size: int, maximum_sequence_length: int) -> None:
+    def __init__(
+        self,
+        embedding_size: int,
+        maximum_sequence_length: int,
+        number_of_heads: int = 1,
+    ) -> None:
         super().__init__()
         if embedding_size <= 0:
             raise ValueError("embedding size must be positive")
         if maximum_sequence_length <= 0:
             raise ValueError("maximum sequence length must be positive")
+        if number_of_heads <= 0:
+            raise ValueError("number of heads must be positive")
+        if embedding_size % number_of_heads != 0:
+            raise ValueError("embedding size must be divisible by number of heads")
 
         self.query = nn.Linear(embedding_size, embedding_size, bias=False)
         self.key = nn.Linear(embedding_size, embedding_size, bias=False)
         self.value = nn.Linear(embedding_size, embedding_size, bias=False)
         self.output = nn.Linear(embedding_size, embedding_size, bias=False)
         self.embedding_size = embedding_size
+        self.number_of_heads = number_of_heads
+        self.head_size = embedding_size // number_of_heads
         self.maximum_sequence_length = maximum_sequence_length
         self.register_buffer(
             "causal_mask",
@@ -102,26 +114,48 @@ class CausalSelfAttentionHead(nn.Module):
                 f"{self.maximum_sequence_length}"
             )
 
-        queries = self.query(vectors)
-        keys = self.key(vectors)
-        values = self.value(vectors)
+        batch_size, sequence_length, _ = vectors.shape
+
+        def split_heads(projected: torch.Tensor) -> torch.Tensor:
+            return projected.view(
+                batch_size,
+                sequence_length,
+                self.number_of_heads,
+                self.head_size,
+            ).transpose(1, 2)
+
+        queries = split_heads(self.query(vectors))
+        keys = split_heads(self.key(vectors))
+        values = split_heads(self.value(vectors))
         scores = queries @ keys.transpose(-2, -1)
-        scores = scores / math.sqrt(self.embedding_size)
+        scores = scores / math.sqrt(self.head_size)
         mask = self.causal_mask[:sequence_length, :sequence_length]
         scores = scores.masked_fill(~mask, float("-inf"))
         weights = torch.softmax(scores, dim=-1)
-        return self.output(weights @ values)
+        attended = weights @ values
+        attended = attended.transpose(1, 2).contiguous().view(
+            batch_size,
+            sequence_length,
+            self.embedding_size,
+        )
+        return self.output(attended)
 
 
 class AttentionBlock(nn.Module):
     """Apply pre-normalized causal attention with a residual connection."""
 
-    def __init__(self, embedding_size: int, maximum_sequence_length: int) -> None:
+    def __init__(
+        self,
+        embedding_size: int,
+        maximum_sequence_length: int,
+        number_of_heads: int = 1,
+    ) -> None:
         super().__init__()
         self.normalization = nn.LayerNorm(embedding_size)
         self.attention = CausalSelfAttentionHead(
             embedding_size=embedding_size,
             maximum_sequence_length=maximum_sequence_length,
+            number_of_heads=number_of_heads,
         )
 
     def forward(self, vectors: torch.Tensor) -> torch.Tensor:
@@ -157,12 +191,14 @@ class TransformerBlock(nn.Module):
         embedding_size: int,
         maximum_sequence_length: int,
         expansion_factor: int = 4,
+        number_of_heads: int = 1,
     ) -> None:
         super().__init__()
         self.attention_normalization = nn.LayerNorm(embedding_size)
         self.attention = CausalSelfAttentionHead(
             embedding_size=embedding_size,
             maximum_sequence_length=maximum_sequence_length,
+            number_of_heads=number_of_heads,
         )
         self.feed_forward_normalization = nn.LayerNorm(embedding_size)
         self.feed_forward = FeedForward(
@@ -189,6 +225,7 @@ class TinyLanguageModel(nn.Module):
         maximum_sequence_length: int,
         number_of_blocks: int = 1,
         expansion_factor: int = 4,
+        number_of_heads: int = 1,
     ) -> None:
         super().__init__()
         if number_of_blocks <= 0:
@@ -200,6 +237,7 @@ class TinyLanguageModel(nn.Module):
             maximum_sequence_length=maximum_sequence_length,
             number_of_blocks=number_of_blocks,
             expansion_factor=expansion_factor,
+            number_of_heads=number_of_heads,
         )
 
         self.embedding = InputEmbedding(
@@ -211,6 +249,7 @@ class TinyLanguageModel(nn.Module):
             TransformerBlock(
                 embedding_size=embedding_size,
                 maximum_sequence_length=maximum_sequence_length,
+                number_of_heads=number_of_heads,
                 expansion_factor=expansion_factor,
             )
             for _ in range(number_of_blocks)
