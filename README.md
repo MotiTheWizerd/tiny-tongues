@@ -218,3 +218,12 @@ That command is an architecture smoke test, not a meaningful baseline: the
 current 324-row corpus is far too small for a 9.5M-parameter research run. Use
 the work GPU only after `nvidia-smi` confirms the card/driver, and scale the
 teacher dataset before drawing comparisons from a model this large.
+
+The complete Windows/CUDA sequence is in
+[`docs/work-machine.md`](docs/work-machine.md). After installing the official
+PyTorch build chosen for that machine, this command gives one explicit readiness
+decision and a reason when CUDA is unavailable:
+
+```bash
+python -m tiny_tongues.preflight --require-cuda
+```
