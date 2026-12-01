@@ -162,3 +162,19 @@ Run it with:
   --checkpoint artifacts/runs/baseline-checkpoint/checkpoint.pt \\
   --output artifacts/runs/baseline-checkpoint/evaluation.json
 ```
+
+## Step 15: Tiny Tongues Lab API
+
+The Lab backend is a deliberately read-only FastAPI service. It lists experiment
+manifests and serves lightweight metrics/evaluation JSON without importing a
+checkpoint into memory. Training therefore remains independent: stopping or
+restarting the dashboard cannot change a run.
+
+```bash
+.venv/bin/python -m tiny_tongues.serve_lab
+```
+
+The API listens on `http://127.0.0.1:8000` by default. Its primary endpoints are
+`/api/experiments`, `/api/experiments/{run_id}`, and independently pollable
+`metrics` and `evaluation` subresources. Only GET access is exposed, and the
+local Vite origins on port 5173 are allowed during dashboard development.
