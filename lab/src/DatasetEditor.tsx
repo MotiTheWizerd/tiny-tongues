@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { fetchTeacher, fetchTeacherModels, requestTeacherBatch } from "./api";
 import SearchableSelect, { type SelectOption } from "./SearchableSelect";
 
@@ -7,6 +7,7 @@ type Row = Pair & { id: string; teacher: string; approved: boolean };
 type SavedPair = Pair & { teacher?: string };
 type SavedDataset = { id: string; name: string; examples: SavedPair[] };
 const DATASETS_KEY = "tiny-tongues.conversation-datasets.v1";
+const RECIPE_KEY = "tiny-tongues.teacher-recipe";
 
 function readDatasets(): SavedDataset[] {
   return JSON.parse(localStorage.getItem(DATASETS_KEY) ?? "[]") as SavedDataset[];
@@ -38,6 +39,8 @@ function questionKey(value: string) {
 
 export default function DatasetEditor() {
   const [recipe, setRecipe] = useState("");
+  const [autoApprove, setAutoApprove] = useState(false);
+  const autoApproveOnArrival = useRef(false);
   const [count, setCount] = useState(12);
   const [source, setSource] = useState("");
   const [raw, setRaw] = useState("");
@@ -56,6 +59,7 @@ export default function DatasetEditor() {
 
   useEffect(() => {
     try {
+      setRecipe(localStorage.getItem(RECIPE_KEY) ?? "");
       const saved = readDatasets();
       setDatasets(saved);
       setDatasetId(saved[0]?.id ?? "");
@@ -98,7 +102,7 @@ export default function DatasetEditor() {
     try {
       const pairs = parsePairs(text);
       if (!pairs.length) throw new Error("The batch has no examples.");
-      const batch = pairs.map((pair) => ({ ...pair, teacher, approved: false, id: crypto.randomUUID() }));
+      const batch = pairs.map((pair) => ({ ...pair, teacher, approved: autoApproveOnArrival.current, id: crypto.randomUUID() }));
       setRows((current) => [...current, ...batch]);
       setNotice(`Added ${batch.length} examples for review.`);
       return true;
@@ -110,6 +114,15 @@ export default function DatasetEditor() {
 
   function updateRow(id: string, update: Partial<Pair> & { approved?: boolean }) {
     setRows((current) => current.map((row) => row.id === id ? { ...row, ...update } : row));
+  }
+
+  function updateRecipe(value: string) {
+    setRecipe(value);
+    try {
+      localStorage.setItem(RECIPE_KEY, value);
+    } catch {
+      setError("Could not remember the recipe in this browser.");
+    }
   }
 
   function saveDatasets(next: SavedDataset[]) {
@@ -190,7 +203,7 @@ export default function DatasetEditor() {
       <SearchableSelect label="OpenRouter model" options={options} value={selectedModel} onChange={setSelectedModel} />
       {catalogStatus && <p role="status">{catalogStatus} <button type="button" onClick={loadCatalog} disabled={catalogStatus.startsWith("Loading")}>Reload models</button></p>}
       {selectedModel && !openRouterReady && <p>Set <code>OPENROUTER_API_KEY</code> on the Lab server to generate with this model.</p>}
-      <label>Topic and rules<textarea rows={4} value={recipe} maxLength={10000} onChange={(event) => setRecipe(event.target.value)} placeholder="Example: Write short conversations about counting objects and what happens when one more object arrives. Use one arrival per example." /></label>
+      <label>Topic and rules<textarea rows={4} value={recipe} maxLength={10000} onChange={(event) => updateRecipe(event.target.value)} placeholder="Example: Write short conversations about counting objects and what happens when one more object arrives. Use one arrival per example." /></label>
       <label className="editor-count">Examples per batch<input type="number" min={1} max={100} value={count || ""} onChange={(event) => setCount(event.target.valueAsNumber)} /></label>
       {canGenerate && <details><summary>Preview teacher prompt</summary><pre>{prompt}</pre></details>}
       <div className="editor-actions">
@@ -218,6 +231,16 @@ export default function DatasetEditor() {
     </section>
     <section className="panel setup-section">
       <div className="panel-heading"><h2>Review examples</h2><span>{approved.length} of {rows.length} approved</span></div>
+      <div className="editor-actions">
+        <label><input type="checkbox" checked={autoApprove} onChange={(event) => {
+          const enabled = event.target.checked;
+          autoApproveOnArrival.current = enabled;
+          setAutoApprove(enabled);
+          if (enabled) {
+            setRows((current) => current.map((row) => ({ ...row, approved: Boolean(row.user.trim() && row.assistant.trim()) })));
+          }
+        }} /> Auto-approve all examples</label>
+      </div>
       {rows.map((row, index) => <article className="editor-row" key={row.id}>
         <div className="editor-actions">
           <label><input type="checkbox" checked={row.approved} onChange={(event) => updateRow(row.id, { approved: event.target.checked })} /> Approve example {index + 1}</label>

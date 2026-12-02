@@ -163,4 +163,25 @@ describe("Tiny Tongues Lab", () => {
     expect(picker).toHaveValue("DeepSeek Test");
     expect(picker).toHaveAttribute("aria-expanded", "false");
   });
+
+  it("remembers the recipe and auto-approves current and incoming examples", async () => {
+    const { unmount } = render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Dataset Editor" }));
+    fireEvent.change(screen.getByLabelText("Topic and rules"), { target: { value: "Use one arrival per example." } });
+    unmount();
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Dataset Editor" }));
+    expect(screen.getByLabelText("Topic and rules")).toHaveValue("Use one arrival per example.");
+    const addPair = (user: string) => {
+      fireEvent.change(screen.getByLabelText("Teacher output"), { target: { value: JSON.stringify({ user, assistant: "Two." }) } });
+      fireEvent.click(screen.getByRole("button", { name: "Add to review" }));
+    };
+    addPair("How many birds?");
+    expect(screen.getByLabelText("Approve example 1")).not.toBeChecked();
+    fireEvent.click(screen.getByLabelText("Auto-approve all examples"));
+    expect(screen.getByLabelText("Approve example 1")).toBeChecked();
+    addPair("How many cups?");
+    expect(screen.getByLabelText("Approve example 2")).toBeChecked();
+    expect(await screen.findByText("Added 1 examples for review.")).toBeInTheDocument();
+  });
 });
