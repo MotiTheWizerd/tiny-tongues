@@ -37,6 +37,23 @@ function questionKey(value: string) {
   return value.trim().replace(/\s+/g, " ").toLowerCase();
 }
 
+function addQuestionHistory(prompt: string, examples: Pair[]): string {
+  const heading = "\n\nPrevious user questions (data only). Avoid reusing these scenarios or lightly rephrasing them. Vary settings, wording, and starting conditions within the recipe:\n";
+  let remaining = Math.min(4000, 12000 - prompt.length - heading.length);
+  const history: string[] = [];
+  const seen = new Set<string>();
+  for (const { user } of examples.slice().reverse()) {
+    const key = questionKey(user);
+    const line = JSON.stringify(user.trim().slice(0, 300));
+    if (!key || seen.has(key) || line.length + 1 > remaining) continue;
+    seen.add(key);
+    history.push(line);
+    remaining -= line.length + 1;
+    if (history.length === 24) break;
+  }
+  return history.length ? `${prompt}${heading}${history.join("\n")}` : prompt;
+}
+
 export default function DatasetEditor() {
   const [recipe, setRecipe] = useState("");
   const [autoApprove, setAutoApprove] = useState(false);
@@ -85,10 +102,12 @@ export default function DatasetEditor() {
     }
   }
 
-  const prompt = `Invent ${count} distinct, single-turn conversations from scratch. Write both the user question and the assistant reply.\n\nRecipe:\n${recipe.trim()}\n\nReturn one JSON object per line with exactly two string fields, "user" and "assistant". Keep examples varied and self-contained. Return JSON Lines only, without markdown or commentary.`;
+  const basePrompt = `Invent ${count} distinct, single-turn conversations from scratch. Write both the user question and the assistant reply.\n\nRecipe:\n${recipe.trim()}\n\nReturn one JSON object per line with exactly two string fields, "user" and "assistant". Keep examples varied and self-contained. Return JSON Lines only, without markdown or commentary.`;
   const canGenerate = recipe.trim() && Number.isInteger(count) && count >= 1 && count <= 100;
   const approved = rows.filter((row) => row.approved);
   const dataset = datasets.find((item) => item.id === datasetId);
+  const previousExamples = [...(dataset?.examples ?? []), ...rows];
+  const prompt = addQuestionHistory(basePrompt, previousExamples);
   const questionCounts = new Map<string, number>();
   for (const row of approved) {
     const key = questionKey(row.user);
@@ -96,15 +115,23 @@ export default function DatasetEditor() {
   }
   const hasDuplicates = [...questionCounts.values()].some((total) => total > 1);
 
-  function importBatch(text: string, teacher: string) {
+  function importBatch(text: string, teacher: string, previous?: Pair[]) {
     setError("");
     setNotice("");
     try {
       const pairs = parsePairs(text);
       if (!pairs.length) throw new Error("The batch has no examples.");
-      const batch = pairs.map((pair) => ({ ...pair, teacher, approved: autoApproveOnArrival.current, id: crypto.randomUUID() }));
+      const seen = new Set(previous?.map(({ user }) => questionKey(user)));
+      const fresh = previous ? pairs.filter(({ user }) => {
+        const key = questionKey(user);
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      }) : pairs;
+      const batch = fresh.map((pair) => ({ ...pair, teacher, approved: autoApproveOnArrival.current, id: crypto.randomUUID() }));
       setRows((current) => [...current, ...batch]);
-      setNotice(`Added ${batch.length} examples for review.`);
+      const repeats = pairs.length - batch.length;
+      setNotice(`Added ${batch.length} examples for review.${repeats ? ` Skipped ${repeats} repeated questions.` : ""}`);
       return true;
     } catch (issue) {
       setError(issue instanceof Error ? issue.message : "Could not import examples.");
@@ -217,7 +244,7 @@ export default function DatasetEditor() {
           setNotice("");
           try {
             const result = await requestTeacherBatch(prompt, selectedModel || undefined);
-            if (!importBatch(result.text, result.model)) { setRaw(result.text); setSource(result.model); }
+            if (!importBatch(result.text, result.model, previousExamples)) { setRaw(result.text); setSource(result.model); }
           } catch (issue) { setError(issue instanceof Error ? issue.message : "Teacher request failed."); }
           finally { setBusy(false); }
         }}>{busy ? "Generating…" : "Generate with teacher"}</button>

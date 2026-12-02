@@ -71,16 +71,20 @@ const snapshot: ExperimentSnapshot = {
 };
 
 describe("Tiny Tongues Lab", () => {
+  let teacherReady = false;
   beforeEach(() => {
+    teacherReady = false;
     localStorage.clear();
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL) => {
         const url = String(input);
-        const body = url.endsWith("/api/teacher/models")
+        const body = url.endsWith("/api/teacher/generate")
+          ? { model: "teacher-test", text: '{"user":"HOW MANY BIRDS?","assistant":"Two."}\n{"user":"How many cups?","assistant":"Two."}' }
+          : url.endsWith("/api/teacher/models")
           ? { models: [{ id: "qwen/qwen-test", name: "Qwen Test" }, { id: "deepseek/deepseek-test", name: "DeepSeek Test" }] }
           : url.endsWith("/api/teacher")
-          ? { model: null, openrouter_ready: false }
+          ? { model: teacherReady ? "teacher-test" : null, openrouter_ready: false }
           : url.endsWith("/api/datasets")
           ? { datasets: [{ path: "data/baseline", language: "luma-v0", counts: { train: 324, validation: 12, test: 24 }, samples: ["nari ki pa vako lo mira."] }] }
           : url.endsWith("/api/experiments")
@@ -183,5 +187,21 @@ describe("Tiny Tongues Lab", () => {
     addPair("How many cups?");
     expect(screen.getByLabelText("Approve example 2")).toBeChecked();
     expect(await screen.findByText("Added 1 examples for review.")).toBeInTheDocument();
+  });
+
+  it("includes previous questions in the teacher prompt and skips generated repeats", async () => {
+    teacherReady = true;
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Dataset Editor" }));
+    await screen.findByText("teacher-test");
+    fireEvent.change(screen.getByLabelText("Topic and rules"), { target: { value: "Count objects." } });
+    fireEvent.change(screen.getByLabelText("Teacher output"), { target: { value: '{"user":"How many birds?","assistant":"Two."}' } });
+    fireEvent.click(screen.getByRole("button", { name: "Add to review" }));
+    fireEvent.click(screen.getByRole("button", { name: "Generate with teacher" }));
+    expect(await screen.findByText(/Skipped 1 repeated questions/)).toBeInTheDocument();
+    expect(screen.getAllByLabelText("User")).toHaveLength(2);
+    const calls = vi.mocked(fetch).mock.calls;
+    const generation = calls.find(([url]) => String(url).endsWith("/api/teacher/generate"));
+    expect(JSON.parse(String(generation?.[1]?.body)).prompt).toContain('"How many birds?"');
   });
 });
