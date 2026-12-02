@@ -44,6 +44,7 @@ class PilotRequest(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     examples: list[PilotExample] = Field(min_length=1, max_length=2000)
     epochs: int = Field(default=15, ge=1, le=100)
+    number_only: bool = False
 
 
 class ChatQuestion(BaseModel):
@@ -85,6 +86,7 @@ def create_app(
             state = {"run_id": run_id, "status": "preparing", "rejected": rejected}
             write_json_atomic(job / "request.json", {
                 "name": body.name, "epochs": body.epochs, "examples": accepted, "rejected": rejected,
+                "number_only": body.number_only,
             })
             write_json_atomic(job / "status.json", state)
             try:

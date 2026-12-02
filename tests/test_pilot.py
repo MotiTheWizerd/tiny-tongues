@@ -38,7 +38,13 @@ class PilotTests(unittest.TestCase):
         self.assertEqual(len(rejected), 2)
         with tempfile.TemporaryDirectory() as directory:
             corpus = Path(directory) / "corpus"
-            splits, _ = prepare_splits(accepted, corpus)
+            splits, context = prepare_splits(accepted, corpus)
+            number_corpus = Path(directory) / "number-corpus"
+            number_splits, number_context = prepare_splits(accepted, number_corpus, number_only=True)
+            self.assertEqual(number_splits, splits)
+            self.assertEqual(number_context, context)
+            number_row = json.loads((number_corpus / "train.jsonl").read_text(encoding="utf-8").splitlines()[0])
+            self.assertEqual(number_row["text"][number_row["reply_start"]:], "four")
             self.assertEqual(len(splits["train"]), 4)
             self.assertEqual(len(splits["validation"]), 2)
             self.assertTrue(splits["test"])

@@ -9,6 +9,7 @@ type Pilot = {
   run_id: string;
   status: "preparing" | "training" | "scoring" | "completed" | "failed";
   rejected: Rejection[];
+  answer_format?: "number-word" | "sentence";
   counts?: { train: number; validation: number; test: number };
   scores?: { validation: Score; test: Score };
   error?: string;
@@ -23,6 +24,7 @@ export default function AdditionPilot({ dataset }: {
   const [runId, setRunId] = useState(() => localStorage.getItem(LAST_PILOT));
   const [pilot, setPilot] = useState<Pilot | null>(null);
   const [epochs, setEpochs] = useState(15);
+  const [numberOnly, setNumberOnly] = useState(false);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState("");
   const [rejected, setRejected] = useState<Rejection[]>([]);
@@ -60,7 +62,7 @@ export default function AdditionPilot({ dataset }: {
       const response = await fetch(`${API_BASE}/api/pilots`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: dataset.name, examples: dataset.examples, epochs }),
+        body: JSON.stringify({ name: dataset.name, examples: dataset.examples, epochs, number_only: numberOnly }),
       });
       const result = await response.json();
       if (!response.ok) {
@@ -82,9 +84,12 @@ export default function AdditionPilot({ dataset }: {
     <div className="panel-heading"><h2>Addition discovery pilot</h2></div>
     <p>Checks the active dataset, trains on one-arrival replies, and scores the first generated answer on fresh one-arrival and group-arrival questions.</p>
     <label className="editor-count">Pilot epochs<input type="number" min={1} max={100} value={epochs || ""} onChange={(event) => setEpochs(event.target.valueAsNumber)} /></label>
+    <div className="editor-actions"><label>
+      <input type="checkbox" checked={numberOnly} onChange={(event) => setNumberOnly(event.target.checked)} /> Number word only
+    </label></div>
     <button type="button" disabled={!dataset || dataset.examples.length < 4 || starting || processing || !Number.isInteger(epochs) || epochs < 1 || epochs > 100} onClick={startPilot}>Run addition pilot</button>
     {!dataset || dataset.examples.length < 4 ? <p>Save at least four examples to the active dataset to enable the pilot.</p> : null}
-    {pilot && <p role="status">{pilot.run_id} · {pilot.status}{pilot.counts && ` · ${pilot.counts.train} train · ${pilot.counts.validation} validation · ${pilot.counts.test} group-arrival test`}</p>}
+    {pilot && <p role="status">{pilot.run_id} · {pilot.status}{pilot.answer_format === "number-word" && " · number word only"}{pilot.counts && ` · ${pilot.counts.train} train · ${pilot.counts.validation} validation · ${pilot.counts.test} group-arrival test`}</p>}
     {(error || pilot?.error) && <p role="alert">{error || pilot?.error}</p>}
     {skipped.length > 0 && <details><summary>{skipped.length} examples skipped by validation</summary><ul>{skipped.map((item) => <li key={item.row}>
       <strong>Row {item.row}: {item.reason}.</strong><br />

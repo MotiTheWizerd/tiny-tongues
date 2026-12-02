@@ -93,7 +93,7 @@ def prompt_for(question: str) -> str:
     return f"User: {question}\nAssistant: "
 
 
-def prepare_splits(examples: list[dict], corpus: Path) -> tuple[dict[str, list[dict]], int]:
+def prepare_splits(examples: list[dict], corpus: Path, *, number_only: bool = False) -> tuple[dict[str, list[dict]], int]:
     shuffled = list(examples)
     random.Random(7).shuffle(shuffled)
     validation_size = max(2, math.ceil(len(shuffled) * 0.15))
@@ -119,11 +119,13 @@ def prepare_splits(examples: list[dict], corpus: Path) -> tuple[dict[str, list[d
         with (corpus / f"{split}.jsonl").open("w", encoding="utf-8") as output:
             for row in rows:
                 prefix = prompt_for(row["user"])
-                text = prefix + row["assistant"]
-                longest = max(longest, len(text) + 1, len(prefix) + 49)
-                print(json.dumps({**row, "text": text, "reply_start": len(prefix)}, ensure_ascii=False), file=output)
+                longest = max(longest, len(prefix + row["assistant"]) + 1, len(prefix) + 49)
+                answer = NUMBERS[row["count"]] if number_only else row["assistant"]
+                print(json.dumps({**row, "assistant": answer, "text": prefix + answer,
+                                  "reply_start": len(prefix)}, ensure_ascii=False), file=output)
     write_json_atomic(corpus / "manifest.json", {
-        "language": "en", "format": "assistant-reply", "counts": {key: len(rows) for key, rows in splits.items()},
+        "language": "en", "format": "assistant-reply", "answer_format": "number-word" if number_only else "sentence",
+        "counts": {key: len(rows) for key, rows in splits.items()},
     })
     return splits, longest
 
@@ -140,14 +142,17 @@ def run(job: Path) -> None:
     state = {"run_id": job.parent.name, "status": "preparing", "rejected": request["rejected"]}
     status_path = job / "status.json"
     try:
+        number_only = request.get("number_only", False)
         corpus = job / "corpus"
-        splits, context = prepare_splits(request["examples"], corpus)
+        splits, context = prepare_splits(request["examples"], corpus, number_only=number_only)
         tokenizer_path = job / "tokenizer.json"
+        # Retain the original training vocabulary for paired comparisons.
         CharacterTokenizer.train(
             prompt_for(row["user"]) + row["assistant"] for row in splits["train"]
         ).save(tokenizer_path)
         device = "cuda" if torch.cuda.is_available() else "cpu"
-        state.update(status="training", counts={key: len(rows) for key, rows in splits.items()})
+        state.update(status="training", answer_format="number-word" if number_only else "sentence",
+                     counts={key: len(rows) for key, rows in splits.items()})
         write_json_atomic(status_path, state)
         train_baseline.main([
             "--corpus", str(corpus), "--tokenizer", str(tokenizer_path),
@@ -166,8 +171,12 @@ def run(job: Path) -> None:
                 result = greedy_generate(checkpoint.model, checkpoint.tokenizer,
                     prompt=prompt_for(row["user"]), device=device, maximum_new_tokens=48)
                 reply = checkpoint.tokenizer.decode(result.generated_token_ids).strip()
+                correct = (
+                    reply.casefold() == NUMBERS[row["count"]] and result.stop_reason == "eos"
+                    if number_only else counts(reply) == [row["count"]]
+                )
                 cases.append({"user": row["user"], "reply": reply, "expected": row["count"],
-                              "correct": counts(reply) == [row["count"]]})
+                              "correct": correct})
             scores[split] = {"correct": sum(case["correct"] for case in cases), "total": len(cases), "cases": cases}
         state.update(status="completed", scores=scores)
     except Exception as error:
