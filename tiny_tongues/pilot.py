@@ -12,16 +12,20 @@ from tiny_tongues.experiments import write_json_atomic
 
 
 NUMBERS = "zero one two three four five six seven eight nine ten eleven twelve".split()
-NUMBER = re.compile(r"\b(?:" + "|".join(NUMBERS) + r"|\d+)\b", re.IGNORECASE)
+COUNT_WORDS = NUMBERS + "thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split()
+NUMBER = re.compile(r"\b(?:" + "|".join(COUNT_WORDS) + r"|\d+)\b", re.IGNORECASE)
 ARITHMETIC = re.compile(r"[+=×÷]|\b(?:plus|adding|addition|sum|equals?)\b", re.IGNORECASE)
+ORDINALS = "first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth".split()
+ORDINAL = re.compile(r"\b(?:" + "|".join(ORDINALS) + r")\b", re.IGNORECASE)
+ONE_MORE = re.compile(r"\b(?:one|1)\s+(?:more|additional)\b", re.IGNORECASE)
 ARRIVAL = re.compile(
     r"\b(?:arriv\w*|join\w*|adds?|added|gets?|brings?|brought|puts?|places?|placed|"
-    r"lands?|enters?|(?:walks?|comes?|flies|swims?|drives?) in|drops? in)\b", re.IGNORECASE,
+    r"lands?|enters?|(?:walks?|comes?|flies|swims?|drives?|pulls?|drops?|falls?) in)\b", re.IGNORECASE,
 )
 
 
 def counts(text: str) -> list[int]:
-    return [int(word) if word.isdecimal() else NUMBERS.index(word)
+    return [int(word) if word.isdecimal() else COUNT_WORDS.index(word)
             for word in NUMBER.findall(text.casefold())]
 
 
@@ -39,22 +43,34 @@ def check_examples(examples: list[dict]) -> tuple[list[dict], list[dict]]:
         if re.search(r"\bempty\b", question, re.IGNORECASE):
             quantities.insert(0, 0)
         start = quantities[0] if quantities else -1
+        ordinal = ORDINAL.search(question)
+        tail = quantities[1:]
         if key in seen:
             reason = "Repeated question"
-        elif not 0 <= start <= 11 or quantities[1:] not in ([], [1]) or not ARRIVAL.search(question):
-            reason = "Could not verify a starting count and one arrival"
-        elif len(quantities) == 1 and not re.search(r"\b(?:another|an?)\s+\w+", question, re.IGNORECASE):
+        elif start < 0:
+            reason = "Could not find a starting count"
+        elif start > 11:
+            reason = "Starting count is outside the pilot range of zero to eleven"
+        elif tail not in ([], [1]):
+            reason = "The question has an unexpected quantity after the starting count"
+        elif ordinal and ORDINALS.index(ordinal.group().casefold()) + 1 != start + 1:
+            reason = "The incoming ordinal does not follow the starting count"
+        elif not (ONE_MORE.search(question) or ARRIVAL.search(question)):
+            reason = "Could not recognize a one-object arrival"
+        elif not tail and not ordinal and not re.search(r"\b(?:another|an?)\s+\w+", question, re.IGNORECASE):
             reason = "Could not identify a single incoming object"
-        elif ARITHMETIC.search(question) or ARITHMETIC.search(answer) or re.search(r"\b(?:add|added|adds)\b", answer, re.IGNORECASE):
-            reason = "Explicit arithmetic wording or symbols"
+        elif ARITHMETIC.search(question):
+            reason = "Question uses explicit arithmetic wording or symbols"
+        elif ARITHMETIC.search(answer) or re.search(r"\b(?:add|added|adds)\b", answer, re.IGNORECASE):
+            reason = "Reply explains the arithmetic instead of just stating the resulting count"
         elif counts(answer) != [start + 1]:
-            reason = "Reply must state the correct count only"
+            reason = f"Reply should state {NUMBERS[start + 1]} as its only quantity"
         else:
             seen.add(key)
             accepted.append({"user": question, "assistant": answer, "count": start + 1,
                              **({"teacher": row["teacher"]} if row.get("teacher") else {})})
             continue
-        rejected.append({"row": index, "reason": reason, "user": question})
+        rejected.append({"row": index, "reason": reason, "user": question, "assistant": answer})
     return accepted, rejected
 
 

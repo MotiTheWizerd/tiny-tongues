@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 type Example = { user: string; assistant: string; teacher?: string };
-type Rejection = { row: number; user: string; reason: string };
+type Rejection = { row: number; user: string; reason: string; assistant?: string };
 type Score = { correct: number; total: number; cases: {
   user: string; reply: string; expected: number; correct: boolean;
 }[] };
@@ -86,7 +86,11 @@ export default function AdditionPilot({ dataset }: {
     {!dataset || dataset.examples.length < 4 ? <p>Save at least four examples to the active dataset to enable the pilot.</p> : null}
     {pilot && <p role="status">{pilot.run_id} · {pilot.status}{pilot.counts && ` · ${pilot.counts.train} train · ${pilot.counts.validation} validation · ${pilot.counts.test} group-arrival test`}</p>}
     {(error || pilot?.error) && <p role="alert">{error || pilot?.error}</p>}
-    {skipped.length > 0 && <details><summary>{skipped.length} examples skipped by validation</summary><ul>{skipped.map((item) => <li key={item.row}>Row {item.row}: {item.reason}. {item.user}</li>)}</ul></details>}
+    {skipped.length > 0 && <details><summary>{skipped.length} examples skipped by validation</summary><ul>{skipped.map((item) => <li key={item.row}>
+      <strong>Row {item.row}: {item.reason}.</strong><br />
+      Question: {item.user}
+      {item.assistant !== undefined && <><br />Reply: {item.assistant}</>}
+    </li>)}</ul></details>}
     {pilot?.scores && <>
       {([ ["Fresh one-arrival", pilot.scores.validation], ["Group arrivals", pilot.scores.test] ] as const).map(([label, score]) => (
         <details key={label}>

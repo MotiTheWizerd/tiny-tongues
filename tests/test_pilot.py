@@ -9,6 +9,22 @@ from tiny_tongues.tokenizer import CharacterTokenizer
 
 
 class PilotTests(unittest.TestCase):
+    def test_recognizes_natural_arrivals_and_reports_the_field_that_failed(self) -> None:
+        rows = [
+            {"user": "A bag holds 11 marbles. One more marble is dropped in. How many now?", "assistant": "Twelve."},
+            {"user": "Two cars are in a lot. A third car pulls in. How many now?", "assistant": "Three."},
+            {"user": "Four keys are on a ring. One more key is clipped on. How many now?", "assistant": "Five."},
+            {"user": "Thirteen shells are in a bucket. One more shell is added. How many now?", "assistant": "Fourteen."},
+            {"user": "Three pears are in a bowl. One more pear arrives. How many now?", "assistant": "Three plus one is four."},
+            {"user": "Two dogs are in a yard. A fourth dog comes in. How many now?", "assistant": "Three."},
+        ]
+        accepted, rejected = check_examples(rows)
+        self.assertEqual([row["count"] for row in accepted], [12, 3, 5])
+        self.assertIn("outside the pilot range", rejected[0]["reason"])
+        self.assertIn("Reply explains", rejected[1]["reason"])
+        self.assertEqual(rejected[1]["assistant"], rows[4]["assistant"])
+        self.assertIn("ordinal", rejected[2]["reason"])
+
     def test_validation_splits_and_reply_only_targets(self) -> None:
         rows = [
             {"user": f"There are three {item}. One more arrives. How many are there now?",
