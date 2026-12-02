@@ -12,6 +12,7 @@ import {
 
 import { fetchExperiment, fetchExperiments } from "./api";
 import RunSetup from "./RunSetup";
+import PilotChat from "./PilotChat";
 import DatasetEditor from "./DatasetEditor";
 import type {
   CompletionCase,
@@ -380,6 +381,8 @@ function Dashboard({ snapshot }: { snapshot: ExperimentSnapshot }) {
         />}
       </section>
 
+      {manifest.status === "completed" && manifest.dataset.format === "assistant-reply" &&
+        <PilotChat key={manifest.run_id} runId={manifest.run_id} />}
       <div className="dashboard-grid">
         <LossPanel snapshot={snapshot} />
         <EvaluationPanel snapshot={snapshot} />

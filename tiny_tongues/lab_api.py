@@ -14,7 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from tiny_tongues.experiments import EXPERIMENT_SCHEMA_VERSION, ExperimentStore, write_json_atomic
-from tiny_tongues.pilot import check_examples
+from tiny_tongues.pilot import check_examples, prompt_for
 from tiny_tongues.teacher import (
     generate_examples, openrouter_models, openrouter_settings, teacher_settings,
 )
@@ -44,6 +44,10 @@ class PilotRequest(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     examples: list[PilotExample] = Field(min_length=1, max_length=2000)
     epochs: int = Field(default=15, ge=1, le=100)
+
+
+class ChatQuestion(BaseModel):
+    question: str = Field(min_length=1, max_length=500)
 
 
 def create_app(
@@ -108,6 +112,38 @@ def create_app(
                 state.update(status="failed", error="Pilot worker exited unexpectedly. See the run's pilot/worker.log.")
                 write_json_atomic(path, state)
         return state
+
+    @app.post("/api/pilots/{run_id}/chat")
+    def chat_with_pilot(run_id: str, body: ChatQuestion, request: Request) -> dict[str, str]:
+        if request.headers.get("origin") not in (None, *allowed_origins):
+            raise HTTPException(status_code=403, detail="Origin is not allowed")
+        question = body.question.strip()
+        if not question:
+            raise HTTPException(status_code=422, detail="Enter a question")
+        try:
+            manifest = store.load(run_id)
+        except (ValueError, FileNotFoundError) as error:
+            raise HTTPException(status_code=404, detail="Pilot run not found") from error
+        if manifest.status != "completed" or manifest.dataset.get("format") != "assistant-reply":
+            raise HTTPException(status_code=409, detail="Select a completed conversation pilot")
+
+        import torch
+
+        from tiny_tongues.checkpoint import load_checkpoint
+        from tiny_tongues.generation import greedy_generate
+
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+        path = store.run_directory(run_id) / "checkpoint.pt"
+        if not path.is_file():
+            raise HTTPException(status_code=404, detail="Checkpoint file is missing")
+        checkpoint = load_checkpoint(path, device=device)
+        prompt = prompt_for(question)
+        remaining = checkpoint.model.config.maximum_sequence_length - len(prompt) - 1
+        if remaining < 1:
+            raise HTTPException(status_code=422, detail="Question is too long for this checkpoint")
+        result = greedy_generate(checkpoint.model, checkpoint.tokenizer, prompt=prompt,
+                                 device=device, maximum_new_tokens=min(48, remaining))
+        return {"reply": checkpoint.tokenizer.decode(result.generated_token_ids).strip()}
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(allowed_origins),
