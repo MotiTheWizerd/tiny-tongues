@@ -17,7 +17,7 @@ from tiny_tongues.tokenizer import CharacterTokenizer
 from tiny_tongues.training import set_random_seed, train_epochs
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--corpus", type=Path, default=Path("data/baseline"))
     parser.add_argument(
@@ -38,7 +38,7 @@ def main() -> None:
     parser.add_argument("--expansion-factor", type=int, default=4)
     parser.add_argument("--maximum-sequence-length", type=int, default=64)
     parser.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     store = ExperimentStore(args.runs_root)
     run_directory = store.run_directory(args.run_id)

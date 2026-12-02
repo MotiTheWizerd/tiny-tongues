@@ -1,15 +1,20 @@
 """Serve experiment files and teacher generation to Tiny Tongues Lab."""
 
 import json
+import subprocess
+import sys
 from dataclasses import asdict
 from itertools import islice
 from pathlib import Path
+from threading import Lock
+from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from tiny_tongues.experiments import EXPERIMENT_SCHEMA_VERSION, ExperimentStore
+from tiny_tongues.experiments import EXPERIMENT_SCHEMA_VERSION, ExperimentStore, write_json_atomic
+from tiny_tongues.pilot import check_examples
 from tiny_tongues.teacher import (
     generate_examples, openrouter_models, openrouter_settings, teacher_settings,
 )
@@ -29,6 +34,18 @@ class TeacherPrompt(BaseModel):
     model: str | None = Field(default=None, max_length=180, pattern=r"^[\w.-]+/[\w.:-]+$")
 
 
+class PilotExample(BaseModel):
+    user: str = Field(min_length=1, max_length=500)
+    assistant: str = Field(min_length=1, max_length=300)
+    teacher: str | None = Field(default=None, max_length=180)
+
+
+class PilotRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    examples: list[PilotExample] = Field(min_length=1, max_length=2000)
+    epochs: int = Field(default=15, ge=1, le=100)
+
+
 def create_app(
     runs_root: Path = Path("artifacts/runs"),
     *,
@@ -37,11 +54,60 @@ def create_app(
 ) -> FastAPI:
     """Create the Lab API over one Tiny Tongues runs directory."""
     store = ExperimentStore(runs_root)
+    pilot_lock = Lock()
+    active_pilot: tuple[str, subprocess.Popen] | None = None
     app = FastAPI(
         title="Tiny Tongues Lab API",
         version="0.1.0",
         description="Experiment metrics, corpus previews, and teacher generation.",
     )
+
+    @app.post("/api/pilots", status_code=202)
+    def start_pilot(body: PilotRequest, request: Request) -> dict:
+        nonlocal active_pilot
+        if request.headers.get("origin") not in (None, *allowed_origins):
+            raise HTTPException(status_code=403, detail="Origin is not allowed")
+        accepted, rejected = check_examples([example.model_dump() for example in body.examples])
+        if len(accepted) < 4:
+            raise HTTPException(status_code=422, detail={
+                "message": "Need at least four verified examples to start a pilot.", "rejected": rejected,
+            })
+        with pilot_lock:
+            if active_pilot is not None and active_pilot[1].poll() is None:
+                raise HTTPException(status_code=409, detail="A pilot is already running")
+            run_id = f"pilot-{uuid4().hex}"
+            job = store.run_directory(run_id).resolve() / "pilot"
+            job.mkdir(parents=True, exist_ok=False)
+            state = {"run_id": run_id, "status": "preparing", "rejected": rejected}
+            write_json_atomic(job / "request.json", {
+                "name": body.name, "epochs": body.epochs, "examples": accepted, "rejected": rejected,
+            })
+            write_json_atomic(job / "status.json", state)
+            try:
+                with (job / "worker.log").open("wb") as log:
+                    process = subprocess.Popen(
+                        [sys.executable, "-m", "tiny_tongues.pilot", str(job)],
+                        stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                    )
+                active_pilot = (run_id, process)
+            except OSError as error:
+                write_json_atomic(job / "status.json", {**state, "status": "failed", "error": "Could not launch pilot worker"})
+                raise HTTPException(status_code=500, detail="Could not launch pilot worker") from error
+        return state
+
+    @app.get("/api/pilots/{run_id}")
+    def get_pilot(run_id: str) -> dict:
+        try:
+            path = store.run_directory(run_id) / "pilot" / "status.json"
+            state = json.loads(path.read_text(encoding="utf-8"))
+        except (ValueError, FileNotFoundError) as error:
+            raise HTTPException(status_code=404, detail="Pilot not found") from error
+        with pilot_lock:
+            if active_pilot and active_pilot[0] == run_id and active_pilot[1].poll() not in (None, 0):
+                state.update(status="failed", error="Pilot worker exited unexpectedly. See the run's pilot/worker.log.")
+                write_json_atomic(path, state)
+        return state
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(allowed_origins),

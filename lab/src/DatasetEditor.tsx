@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { fetchTeacher, fetchTeacherModels, requestTeacherBatch } from "./api";
 import SearchableSelect, { type SelectOption } from "./SearchableSelect";
+import AdditionPilot from "./AdditionPilot";
 
 type Pair = { user: string; assistant: string };
 type Row = Pair & { id: string; teacher: string; approved: boolean };
@@ -225,6 +226,7 @@ export default function DatasetEditor() {
       </select></label>
       <button type="button" disabled={!dataset?.examples.length} onClick={exportDataset}>Download dataset JSONL</button>
     </section>
+    <AdditionPilot dataset={dataset} />
     <section className="panel setup-section">
       <div className="panel-heading"><h2>Teacher recipe</h2><span className="quiet-label">{openRouterReady ? "OpenRouter connected" : model ?? "Teacher connection pending"}</span></div>
       <SearchableSelect label="OpenRouter model" options={options} value={selectedModel} onChange={setSelectedModel} />

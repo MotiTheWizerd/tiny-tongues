@@ -102,3 +102,9 @@ Create a named dataset in the editor, then add approved `user`/`assistant`
 pairs from each batch. Datasets are stored in the current browser. Download a
 dataset as one JSONL file. The existing Run setup still expects a prepared
 corpus with a manifest and train, validation, and test splits.
+
+For the addition-discovery experiment, select a saved dataset and choose
+**Run addition pilot** in the Dataset Editor. The Lab checks the saved snapshot,
+builds one-arrival training and validation splits, and creates a separate
+group-arrival test. The editor reports skipped rows and generated-answer scores.
+The run's loss history appears in Monitor.

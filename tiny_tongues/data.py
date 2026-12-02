@@ -22,9 +22,11 @@ class NextTokenDataset(Dataset[tuple[torch.Tensor, torch.Tensor]]):
         self,
         texts: Sequence[str],
         tokenizer: CharacterTokenizer,
+        reply_starts: Sequence[int] | None = None,
     ) -> None:
         self.texts = tuple(texts)
         self.tokenizer = tokenizer
+        self.reply_starts = tuple(reply_starts) if reply_starts is not None else (0,) * len(texts)
 
     @classmethod
     def from_jsonl(
@@ -33,6 +35,7 @@ class NextTokenDataset(Dataset[tuple[torch.Tensor, torch.Tensor]]):
         tokenizer: CharacterTokenizer,
     ) -> "NextTokenDataset":
         texts: list[str] = []
+        reply_starts: list[int] = []
         with path.open(encoding="utf-8") as corpus:
             for line_number, line in enumerate(corpus, start=1):
                 if not line.strip():
@@ -41,8 +44,12 @@ class NextTokenDataset(Dataset[tuple[torch.Tensor, torch.Tensor]]):
                 text = row.get("text")
                 if not isinstance(text, str):
                     raise ValueError(f"line {line_number} has no string 'text' field")
+                start = row.get("reply_start", 0)
+                if type(start) is not int or not 0 <= start < max(1, len(text)):
+                    raise ValueError(f"line {line_number} has an invalid reply_start")
                 texts.append(text)
-        return cls(texts, tokenizer)
+                reply_starts.append(start)
+        return cls(texts, tokenizer, reply_starts)
 
     def __len__(self) -> int:
         return len(self.texts)
@@ -51,6 +58,7 @@ class NextTokenDataset(Dataset[tuple[torch.Tensor, torch.Tensor]]):
         token_ids = self.tokenizer.encode(self.texts[index])
         inputs = torch.tensor(token_ids[:-1], dtype=torch.long)
         targets = torch.tensor(token_ids[1:], dtype=torch.long)
+        targets[:self.reply_starts[index]] = TARGET_IGNORE_ID
         return inputs, targets
 
 

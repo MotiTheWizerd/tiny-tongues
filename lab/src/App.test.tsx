@@ -204,4 +204,30 @@ describe("Tiny Tongues Lab", () => {
     const generation = calls.find(([url]) => String(url).endsWith("/api/teacher/generate"));
     expect(JSON.parse(String(generation?.[1]?.body)).prompt).toContain('"How many birds?"');
   });
+
+  it("starts a pilot from saved examples and displays the two scores", async () => {
+    const examples = ["birds", "cups", "blocks", "books"].map((item) => ({
+      user: `Two ${item}. One more arrives. How many now?`, assistant: "Three.",
+    }));
+    localStorage.setItem("tiny-tongues.conversation-datasets.v1", JSON.stringify([
+      { id: "one-arrival", name: "One arrival", examples },
+    ]));
+    const fallback = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/api/pilots")) return Response.json({ run_id: "pilot-test", status: "preparing", rejected: [] }, { status: 202 });
+      if (url.endsWith("/api/pilots/pilot-test")) return Response.json({
+        run_id: "pilot-test", status: "completed", rejected: [],
+        scores: { validation: { correct: 2, total: 2, cases: [] }, test: { correct: 0, total: 1, cases: [] } },
+      });
+      return fallback(input, init);
+    });
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Dataset Editor" }));
+    fireEvent.click(screen.getByRole("button", { name: "Run addition pilot" }));
+    expect(await screen.findByText("Group arrivals: 0 of 1 correct")).toBeInTheDocument();
+    expect(screen.getByText("Fresh one-arrival: 2 of 2 correct")).toBeInTheDocument();
+    const request = vi.mocked(fetch).mock.calls.find(([url]) => String(url).endsWith("/api/pilots"));
+    expect(JSON.parse(String(request?.[1]?.body)).examples).toEqual(examples);
+  });
 });
