@@ -4,6 +4,13 @@ import SearchableSelect, { type SelectOption } from "./SearchableSelect";
 
 type Pair = { user: string; assistant: string };
 type Row = Pair & { id: string; teacher: string; approved: boolean };
+type SavedPair = Pair & { teacher?: string };
+type SavedDataset = { id: string; name: string; examples: SavedPair[] };
+const DATASETS_KEY = "tiny-tongues.conversation-datasets.v1";
+
+function readDatasets(): SavedDataset[] {
+  return JSON.parse(localStorage.getItem(DATASETS_KEY) ?? "[]") as SavedDataset[];
+}
 
 function parsePairs(raw: string): Pair[] {
   const text = raw.trim().replace(/^```(?:jsonl?|ndjson)?\s*\n([\s\S]*?)\n```$/i, "$1").trim();
@@ -35,6 +42,9 @@ export default function DatasetEditor() {
   const [source, setSource] = useState("");
   const [raw, setRaw] = useState("");
   const [rows, setRows] = useState<Row[]>([]);
+  const [datasets, setDatasets] = useState<SavedDataset[]>([]);
+  const [datasetId, setDatasetId] = useState("");
+  const [datasetName, setDatasetName] = useState("");
   const [model, setModel] = useState<string | null>(null);
   const [openRouterReady, setOpenRouterReady] = useState(false);
   const [selectedModel, setSelectedModel] = useState("");
@@ -45,6 +55,13 @@ export default function DatasetEditor() {
   const [error, setError] = useState("");
 
   useEffect(() => {
+    try {
+      const saved = readDatasets();
+      setDatasets(saved);
+      setDatasetId(saved[0]?.id ?? "");
+    } catch {
+      setError("Could not load saved datasets from this browser.");
+    }
     fetchTeacher().then(({ model, openrouter_ready }) => {
       setModel(model);
       setOpenRouterReady(openrouter_ready);
@@ -67,6 +84,7 @@ export default function DatasetEditor() {
   const prompt = `Invent ${count} distinct, single-turn conversations from scratch. Write both the user question and the assistant reply.\n\nRecipe:\n${recipe.trim()}\n\nReturn one JSON object per line with exactly two string fields, "user" and "assistant". Keep examples varied and self-contained. Return JSON Lines only, without markdown or commentary.`;
   const canGenerate = recipe.trim() && Number.isInteger(count) && count >= 1 && count <= 100;
   const approved = rows.filter((row) => row.approved);
+  const dataset = datasets.find((item) => item.id === datasetId);
   const questionCounts = new Map<string, number>();
   for (const row of approved) {
     const key = questionKey(row.user);
@@ -94,20 +112,79 @@ export default function DatasetEditor() {
     setRows((current) => current.map((row) => row.id === id ? { ...row, ...update } : row));
   }
 
-  function exportRows() {
-    const content = approved.map(({ user, assistant, teacher }) => JSON.stringify({
-      user: user.trim(), assistant: assistant.trim(), ...(teacher && { teacher }),
-    })).join("\n");
+  function saveDatasets(next: SavedDataset[]) {
+    localStorage.setItem(DATASETS_KEY, JSON.stringify(next));
+    setDatasets(next);
+  }
+
+  function createDataset() {
+    const name = datasetName.trim();
+    if (!name) return;
+    try {
+      const saved = readDatasets();
+      if (saved.some((item) => item.name.toLowerCase() === name.toLowerCase())) {
+        setError("A dataset with that name already exists.");
+        return;
+      }
+      const next = { id: crypto.randomUUID(), name, examples: [] };
+      saveDatasets([...saved, next]);
+      setDatasetId(next.id);
+      setDatasetName("");
+      setError("");
+      setNotice(`Created ${name}.`);
+    } catch {
+      setError("Could not save the dataset in this browser.");
+    }
+  }
+
+  function appendApproved() {
+    try {
+      const saved = readDatasets();
+      const target = saved.find((item) => item.id === datasetId);
+      if (!target || !approved.length || hasDuplicates) return;
+      const existing = new Set(target.examples.map(({ user }) => questionKey(user)));
+      const fresh = approved.filter(({ user }) => !existing.has(questionKey(user)));
+      const examples = fresh.map(({ user, assistant, teacher }) => ({
+        user: user.trim(), assistant: assistant.trim(), ...(teacher && { teacher }),
+      }));
+      saveDatasets(saved.map((item) => item.id === datasetId
+        ? { ...item, examples: [...item.examples, ...examples] } : item));
+      const savedIds = new Set(fresh.map(({ id }) => id));
+      setRows((current) => current.filter(({ id }) => !savedIds.has(id)));
+      const duplicates = approved.length - fresh.length;
+      setError("");
+      setNotice(`Added ${fresh.length} examples to ${target.name}.${duplicates ? ` ${duplicates} already-saved questions stayed in review.` : ""}`);
+    } catch {
+      setError("Could not save these examples. They are still in review.");
+    }
+  }
+
+  function exportDataset() {
+    if (!dataset?.examples.length) return;
+    const content = dataset.examples.map((example) => JSON.stringify(example)).join("\n");
     const url = URL.createObjectURL(new Blob([`${content}\n`], { type: "application/x-ndjson" }));
     const link = document.createElement("a");
     link.href = url;
-    link.download = "approved-conversations.jsonl";
+    link.download = `${dataset.name.replace(/[^a-zA-Z0-9_-]+/g, "-") || "dataset"}.jsonl`;
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   return <main className="dashboard setup dataset-editor">
     <header className="run-header"><div><h1>Dataset Editor</h1><p>Tell a teacher what skill to cover. It invents the questions and answers.</p></div></header>
+    <section className="panel setup-section">
+      <div className="panel-heading"><h2>Saved datasets</h2></div>
+      <p>Datasets are saved in this browser. Add approved examples from multiple batches, then download the full dataset.</p>
+      <form onSubmit={(event) => { event.preventDefault(); createDataset(); }}>
+        <label>New dataset name<input value={datasetName} maxLength={100} required onChange={(event) => setDatasetName(event.target.value)} /></label>
+        <button type="submit" disabled={!datasetName.trim()}>Create dataset</button>
+      </form>
+      <label>Active dataset<select value={datasetId} onChange={(event) => setDatasetId(event.target.value)}>
+        <option value="" disabled>Choose a dataset</option>
+        {datasets.map((item) => <option key={item.id} value={item.id}>{item.name} ({item.examples.length})</option>)}
+      </select></label>
+      <button type="button" disabled={!dataset?.examples.length} onClick={exportDataset}>Download dataset JSONL</button>
+    </section>
     <section className="panel setup-section">
       <div className="panel-heading"><h2>Teacher recipe</h2><span className="quiet-label">{openRouterReady ? "OpenRouter connected" : model ?? "Teacher connection pending"}</span></div>
       <SearchableSelect label="OpenRouter model" options={options} value={selectedModel} onChange={setSelectedModel} />
@@ -138,8 +215,6 @@ export default function DatasetEditor() {
       <label>Teacher name (optional)<input value={source} onChange={(event) => setSource(event.target.value)} placeholder="Model name" /></label>
       <label>Teacher output<textarea rows={5} value={raw} onChange={(event) => setRaw(event.target.value)} placeholder={'{"user":"…","assistant":"…"}'} /></label>
       <button type="button" disabled={!raw.trim()} onClick={() => { if (importBatch(raw, source.trim())) setRaw(""); }}>Add to review</button>
-      {error && <p role="alert">{error}</p>}
-      {notice && <p role="status">{notice}</p>}
     </section>
     <section className="panel setup-section">
       <div className="panel-heading"><h2>Review examples</h2><span>{approved.length} of {rows.length} approved</span></div>
@@ -153,7 +228,9 @@ export default function DatasetEditor() {
         <label>Assistant<textarea rows={2} value={row.assistant} onChange={(event) => updateRow(row.id, { assistant: event.target.value, approved: false })} /></label>
       </article>)}
       {hasDuplicates && <p role="alert">Approved examples contain duplicate user questions.</p>}
-      <button type="button" disabled={!approved.length || hasDuplicates || approved.some((row) => !row.user.trim() || !row.assistant.trim())} onClick={exportRows}>Download approved JSONL</button>
+      <button type="button" disabled={!dataset || !approved.length || hasDuplicates || approved.some((row) => !row.user.trim() || !row.assistant.trim())} onClick={appendApproved}>Add approved to dataset</button>
+      {error && <p role="alert">{error}</p>}
+      {notice && <p role="status">{notice}</p>}
     </section>
   </main>;
 }

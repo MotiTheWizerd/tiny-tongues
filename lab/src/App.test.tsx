@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "./App";
@@ -72,6 +72,7 @@ const snapshot: ExperimentSnapshot = {
 
 describe("Tiny Tongues Lab", () => {
   beforeEach(() => {
+    localStorage.clear();
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL) => {
@@ -117,22 +118,37 @@ describe("Tiny Tongues Lab", () => {
     expect(command.value).toContain("--device cuda --epochs 2");
   });
 
-  it("reviews imported pairs and blocks exports with duplicate approved questions", async () => {
-    render(<App />);
+  it("saves approved pairs to a named dataset and blocks duplicate approvals", async () => {
+    const { unmount } = render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "Dataset Editor" }));
     expect(await screen.findByText("Teacher connection pending")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("New dataset name"), { target: { value: "One arrival" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create dataset" }));
     fireEvent.change(screen.getByLabelText("Teacher output"), { target: { value: [
       '{"user":"What arrived?","assistant":"A bird."}',
       '{"user":"what arrived?","assistant":"A second bird."}',
     ].join("\n") } });
     fireEvent.click(screen.getByRole("button", { name: "Add to review" }));
-    const download = screen.getByRole("button", { name: "Download approved JSONL" });
-    expect(download).toBeDisabled();
+    const append = screen.getByRole("button", { name: "Add approved to dataset" });
+    expect(append).toBeDisabled();
     fireEvent.click(screen.getByLabelText("Approve example 1"));
-    expect(download).toBeEnabled();
+    expect(append).toBeEnabled();
     fireEvent.click(screen.getByLabelText("Approve example 2"));
-    expect(download).toBeDisabled();
+    expect(append).toBeDisabled();
     expect(screen.getByRole("alert")).toHaveTextContent("duplicate user questions");
+    fireEvent.click(screen.getByLabelText("Approve example 2"));
+    fireEvent.click(append);
+    expect(screen.getByRole("option", { name: "One arrival (1)" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Download dataset JSONL" })).toBeEnabled();
+    fireEvent.change(screen.getByLabelText("Teacher output"), { target: { value: '{"user":"How many birds?","assistant":"Two birds."}' } });
+    fireEvent.click(screen.getByRole("button", { name: "Add to review" }));
+    fireEvent.click(screen.getByLabelText("Approve example 2"));
+    fireEvent.click(append);
+    expect(screen.getByRole("option", { name: "One arrival (2)" })).toBeInTheDocument();
+    unmount();
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Dataset Editor" }));
+    expect(await screen.findByRole("option", { name: "One arrival (2)" })).toBeInTheDocument();
   });
 
   it("searches the OpenRouter catalog by model ID and selects with the keyboard", async () => {
@@ -142,7 +158,7 @@ describe("Tiny Tongues Lab", () => {
     fireEvent.focus(picker);
     await screen.findByRole("option", { name: /Qwen Test/i });
     fireEvent.change(picker, { target: { value: "DEEPSEEK/ TEST" } });
-    expect(screen.getAllByRole("option")).toHaveLength(1);
+    expect(within(screen.getByRole("listbox", { name: "OpenRouter model" })).getAllByRole("option")).toHaveLength(1);
     fireEvent.keyDown(picker, { key: "Enter" });
     expect(picker).toHaveValue("DeepSeek Test");
     expect(picker).toHaveAttribute("aria-expanded", "false");

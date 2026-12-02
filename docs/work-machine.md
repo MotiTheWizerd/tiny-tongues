@@ -98,6 +98,7 @@ environment variables and restart it:
 - `TINY_TONGUES_TEACHER_MODEL` — the provider's model ID.
 - `TINY_TONGUES_TEACHER_API_KEY` — the server-side bearer credential.
 
-The editor downloads approved `user`/`assistant` pairs as JSONL. These exports
-are conversation source data. The existing Run setup still expects a prepared
+Create a named dataset in the editor, then add approved `user`/`assistant`
+pairs from each batch. Datasets are stored in the current browser. Download a
+dataset as one JSONL file. The existing Run setup still expects a prepared
 corpus with a manifest and train, validation, and test splits.
